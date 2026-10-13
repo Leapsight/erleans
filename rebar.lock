@@ -39,7 +39,7 @@
   0},
  {<<"partisan">>,
   {git,"https://github.com/lasp-lang/partisan.git",
-       {ref,"9ea358e6c641442d339e6f9c76b219c801e563dc"}},
+       {ref,"c290b0255d29f9875ce353aba5661a2aaff4a178"}},
   0},
  {<<"quickrand">>,{pkg,<<"quickrand">>,<<"2.0.7">>},1},
  {<<"resulto">>,{pkg,<<"resulto">>,<<"0.2.5">>},0},
