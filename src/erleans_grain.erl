@@ -149,9 +149,10 @@ grain_ref(Pid) when is_pid(Pid) ->
 grain_ref(Process) ->
     partisan:is_pid(Process) orelse error({badarg, [Process]}),
 
+    Target = resolve_target(Process),
     try
         partisan_gen_statem:call(
-            Process, {?current_span_ctx, req_type(), grain_ref}, ?DEFAULT_TIMEOUT
+            Target, {?current_span_ctx, req_type(), grain_ref}, ?DEFAULT_TIMEOUT
         )
     catch
         exit:{bad_etag, _} ->
@@ -179,7 +180,7 @@ deactivate(#{id := _} = GrainRef) ->
 deactivate(PidRef) ->
     try
         Event = {?current_span_ctx, req_type(), deactivate},
-        partisan_gen_statem:cast(PidRef, Event)
+        partisan_gen_statem:cast(resolve_target(PidRef), Event)
     catch
         exit:{noproc, notfound} ->
             {error, not_found};
@@ -230,14 +231,22 @@ req_type() ->
 
 do_for_ref(GrainPid, Fun) when is_pid(GrainPid) ->
     Fun(noname, GrainPid);
-do_for_ref(GrainRef = #{placement := {stateless, _N}}, Fun) ->
+do_for_ref(Target, Fun) ->
+    case partisan_remote_ref:is_type(Target) of
+        true ->
+            Fun(noname, resolve_target(Target));
+        false ->
+            do_for_grain_ref(Target, Fun)
+    end.
+
+do_for_grain_ref(GrainRef = #{placement := {stateless, _N}}, Fun) ->
     case erleans_stateless:pick_grain(GrainRef, Fun) of
         {ok, Res} ->
             Res;
         _ ->
             exit(timeout)
     end;
-do_for_ref(GrainRef, Fun) ->
+do_for_grain_ref(GrainRef, Fun) ->
     try
         case erleans_pm:whereis_name(GrainRef) of
             undefined ->
@@ -249,15 +258,15 @@ do_for_ref(GrainRef, Fun) ->
                         %% only happen for `{error, notfound}`
                         exit({noproc, notfound});
                     {ok, ProcessRef} ->
-                        Fun(noname, ProcessRef);
+                        Fun(noname, resolve_target(ProcessRef));
                     {error, {already_started, ProcessRef}} ->
-                        Fun(noname, ProcessRef);
+                        Fun(noname, resolve_target(ProcessRef));
                     {error, Error} ->
                         exit({noproc, Error})
                 end;
             Pid ->
                 %% Partisan pid ()
-                Fun(noname, Pid)
+                Fun(noname, resolve_target(Pid))
         end
     catch
         %% Retry only if the process deactivated
@@ -604,6 +613,27 @@ terminate(Reason, _State, Data = #data{ref = GrainRef}) ->
     ok.
 
 %% Internal functions
+
+-spec resolve_target(term()) -> term().
+resolve_target(Target) when is_pid(Target); is_atom(Target) ->
+    Target;
+resolve_target(Target) ->
+    try
+        case partisan_remote_ref:is_type(Target) of
+            true ->
+                case partisan_remote_ref:is_local(Target) of
+                    true ->
+                        partisan_remote_ref:to_term(Target);
+                    false ->
+                        Target
+                end;
+            false ->
+                Target
+        end
+    catch
+        _:_ ->
+            Target
+    end.
 
 maybe_add_worker(GrainRef = #{placement := {stateless, _}}) ->
     gproc_pool:add_worker(?pool(GrainRef), self()),
