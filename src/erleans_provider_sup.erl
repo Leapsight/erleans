@@ -18,9 +18,11 @@
 %%% ---------------------------------------------------------------------------
 -module(erleans_provider_sup).
 
--export([start_link/0,
-         start_child/2,
-         init/1]).
+-export([
+    start_link/0,
+    start_child/2,
+    init/1
+]).
 
 start_link() ->
     partisan_gen_supervisor:start_link({local, ?MODULE}, ?MODULE, []).
@@ -29,10 +31,16 @@ start_child(Name, ProviderOpts) ->
     partisan_gen_supervisor:start_child(?MODULE, [Name, ProviderOpts]).
 
 init(_Args) ->
-    SupFlags = #{strategy => simple_one_for_one,
-                 intensity => 5,
-                 period => 10},
-    ChildSpecs = [#{id => erleans_provider,
-                    start => {erleans_provider, start_link, []},
-                    shutdown => 3000}],
+    SupFlags = #{
+        strategy => simple_one_for_one,
+        intensity => 5,
+        period => 10
+    },
+    ChildSpecs = [
+        #{
+            id => erleans_provider,
+            start => {erleans_provider, start_link, []},
+            shutdown => 3000
+        }
+    ],
     {ok, {SupFlags, ChildSpecs}}.

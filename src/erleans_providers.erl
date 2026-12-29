@@ -2,13 +2,17 @@
 
 -behaviour(partisan_gen_server).
 
--export([start_link/0,
-         default/0,
-         provider/1]).
+-export([
+    start_link/0,
+    default/0,
+    provider/1
+]).
 
--export([init/1,
-         handle_call/3,
-         handle_cast/2]).
+-export([
+    init/1,
+    handle_call/3,
+    handle_cast/2
+]).
 
 -include_lib("kernel/include/logger.hrl").
 
@@ -25,7 +29,7 @@ provider(Name) ->
 
 init([]) ->
     ConfiguredProviders = init_providers(),
-    {ok, #state{providers=ConfiguredProviders}}.
+    {ok, #state{providers = ConfiguredProviders}}.
 
 handle_call(_Msg, _From, State) ->
     {noreply, State}.
@@ -42,20 +46,25 @@ init_providers() ->
             persistent_term:put({?MODULE, default_provider}, DefaultProvider),
             Providers = erleans_config:get(providers, #{}),
             ConfiguredProviders =
-                maps:map(fun(ProviderName, ProviderConfig) ->
-                                 start_and_set_provider(ProviderName, ProviderConfig)
-                         end, Providers),
+                maps:map(
+                    fun(ProviderName, ProviderConfig) ->
+                        start_and_set_provider(ProviderName, ProviderConfig)
+                    end,
+                    Providers
+                ),
             persistent_term:put({?MODULE, configured_providers}, ConfiguredProviders)
     end.
 
-start_and_set_provider(Name, Config=#{module := Module}) ->
+start_and_set_provider(Name, Config = #{module := Module}) ->
     %% start provider as child of erleans_provider_sup
     case erleans_provider_sup:start_child(Name, Config) of
         %% handle crash here so application stops with good error message?
         {ok, _Pid} ->
             persistent_term:put({?MODULE, configured_provider, Name}, Module);
         {error, Reason} ->
-            ?LOG_ERROR("failed to initialize provider ~s: reason=~p",
-                       [Name, Reason]),
+            ?LOG_ERROR(
+                "failed to initialize provider ~s: reason=~p",
+                [Name, Reason]
+            ),
             ok
     end.

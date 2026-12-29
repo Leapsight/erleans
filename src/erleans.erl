@@ -24,38 +24,45 @@
 
 -type provider() :: {module(), atom()}.
 
--type grain_ref() :: #{implementing_module := module(),
-                       id                  := term(),
-                       placement           := placement(),
-                       provider            => provider() | undefined}.
+-type grain_ref() :: #{
+    implementing_module := module(),
+    id := term(),
+    placement := placement(),
+    provider => provider() | undefined
+}.
 
--type placement() :: random
-                    | prefer_local
-                    | stateless
-                    | {stateless, integer()}
-                    | {callback, module(), Fun :: atom()}
-                    | system_grain. %% | load
+-type placement() ::
+    random
+    | prefer_local
+    | stateless
+    | {stateless, integer()}
+    | {callback, module(), Fun :: atom()}
+    %% | load
+    | system_grain.
 
 -type etag() :: integer().
 
--export_type([grain_ref/0,
-              placement/0,
-              provider/0,
-              etag/0]).
+-export_type([
+    grain_ref/0,
+    placement/0,
+    provider/0,
+    etag/0
+]).
 
 -spec get_grain(module(), any()) -> grain_ref().
 get_grain(ImplementingModule, Id) ->
     Placement = placement(ImplementingModule),
-    BaseGrainRef = #{implementing_module => ImplementingModule,
-                     placement => Placement,
-                     id => Id},
+    BaseGrainRef = #{
+        implementing_module => ImplementingModule,
+        placement => Placement,
+        id => Id
+    },
     case Placement of
         {stateless, _} ->
             BaseGrainRef#{provider => undefined};
         _ ->
             BaseGrainRef#{provider => provider(ImplementingModule)}
     end.
-
 
 %% -----------------------------------------------------------------------------
 %% @doc Returns the grain_ref of the calling process. Returns 'undefined' if the
@@ -67,13 +74,9 @@ get_grain(ImplementingModule, Id) ->
 grain_ref() ->
     get(grain_ref).
 
-
-
 %% =============================================================================
 %% PRIVATE
 %% =============================================================================
-
-
 
 -spec provider(module()) -> provider().
 provider(CbModule) ->

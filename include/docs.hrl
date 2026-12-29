@@ -1,7 +1,7 @@
 -if(?OTP_RELEASE >= 27).
-    -define(MODULEDOC(Str), -moduledoc(Str)).
-    -define(DOC(Str), -doc(Str)).
+-define(MODULEDOC(Str), -moduledoc(Str)).
+-define(DOC(Str), -doc(Str)).
 -else.
-    -define(MODULEDOC(Str), -compile([])).
-    -define(DOC(Str), -compile([])).
+-define(MODULEDOC(Str), -compile([])).
+-define(DOC(Str), -compile([])).
 -endif.

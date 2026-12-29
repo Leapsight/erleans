@@ -52,19 +52,25 @@ init([]) ->
     try
         gproc_pool:new(?POOL_NAME, hash, [{size, N}]),
         ?LOG_INFO(#{message => "Created gproc_pool", pool => ?POOL_NAME, size => N}),
-        
+
         %% Add workers to the pool for each partition
-        [gproc_pool:add_worker(?POOL_NAME, {partition, PartitionId}, PartitionId) 
-         || PartitionId <- lists:seq(1, N)],
+        [
+            gproc_pool:add_worker(?POOL_NAME, {partition, PartitionId}, PartitionId)
+         || PartitionId <- lists:seq(1, N)
+        ],
         ?LOG_INFO(#{message => "Added workers to pool", count => N, pool => ?POOL_NAME})
     catch
         error:exists ->
             ?LOG_INFO(#{message => "gproc_pool already exists", pool => ?POOL_NAME});
         Error:Reason ->
-            ?LOG_ERROR(#{message => "Failed to create gproc_pool", pool => ?POOL_NAME, error => {Error, Reason}}),
+            ?LOG_ERROR(#{
+                message => "Failed to create gproc_pool",
+                pool => ?POOL_NAME,
+                error => {Error, Reason}
+            }),
             error({gproc_pool_creation_failed, Error, Reason})
     end,
-    
+
     %% Create child specs for N partition workers
     Children = [
         #{
@@ -74,14 +80,15 @@ init([]) ->
             shutdown => 5000,
             type => worker,
             modules => [erleans_registry_partition]
-        } || PartitionId <- lists:seq(1, N)
+        }
+     || PartitionId <- lists:seq(1, N)
     ],
-    
+
     %% Supervisor flags
     SupFlags = #{
         strategy => one_for_one,
         intensity => 5,
         period => 10
     },
-    
+
     {ok, {SupFlags, Children}}.

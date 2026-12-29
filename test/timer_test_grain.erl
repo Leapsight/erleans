@@ -9,26 +9,30 @@
 
 -behaviour(erleans_grain).
 
--export([placement/0,
-         provider/0,
-         options/0,
-         save/1,
-         node/1,
-         stop/1,
-         start_timers/1,
-         cancel_timers/1,
-         crashy_timer/1,
-         long_timer/1,
-         start_one_timer/1,
-         cancel_one_timer/1,
-         accumulate/2,
-         clear/1]).
+-export([
+    placement/0,
+    provider/0,
+    options/0,
+    save/1,
+    node/1,
+    stop/1,
+    start_timers/1,
+    cancel_timers/1,
+    crashy_timer/1,
+    long_timer/1,
+    start_one_timer/1,
+    cancel_one_timer/1,
+    accumulate/2,
+    clear/1
+]).
 
--export([activate/2,
-         handle_call/3,
-         handle_cast/2,
-         handle_info/2,
-         deactivate/1]).
+-export([
+    activate/2,
+    handle_call/3,
+    handle_cast/2,
+    handle_info/2,
+    deactivate/1
+]).
 
 -include("erleans.hrl").
 
@@ -74,17 +78,15 @@ node(Ref) ->
 stop(Ref) ->
     erleans_grain:call(Ref, stop).
 
-activate(_, State=#{}) ->
+activate(_, State = #{}) ->
     {ok, State#{acc => []}, #{}}.
 
 handle_call(node, From, State) ->
     {ok, State, [{reply, From, {ok, partisan:node()}}]};
-
 handle_call(clear, From, State = #{acc := Acc}) ->
     {ok, State#{acc => []}, [{reply, From, {ok, Acc}}]};
-handle_call({accumulate, Thing}, From, State=#{acc := Acc}) ->
+handle_call({accumulate, Thing}, From, State = #{acc := Acc}) ->
     {ok, State#{acc => [Thing | Acc]}, [{reply, From, ok}]};
-
 handle_call(start_timers, From, State) ->
     %% pattern should be [b, a, c, b, c, b, ...]
     {ok, One} = erleans_timer:start(fun acc/2, a, 10, never),
@@ -94,43 +96,39 @@ handle_call(start_timers, From, State) ->
 handle_call(cancel_timers, From, State = #{timers := Timers}) ->
     [erleans_timer:cancel(Timer) || Timer <- Timers],
     {ok, State, [{reply, From, ok}]};
-
 handle_call(crashy_timer, From, State) ->
     F = fun(Ref, Arg) ->
-                case get(crash) of
-                    5 -> exit(boom);
-                    undefined ->
-                        put(crash, 1);
-                    N when is_integer(N) ->
-                        put(crash, N+1)
-                end,
-                timer_test_grain:accumulate(Ref, Arg)
-         end,
+        case get(crash) of
+            5 ->
+                exit(boom);
+            undefined ->
+                put(crash, 1);
+            N when is_integer(N) ->
+                put(crash, N + 1)
+        end,
+        timer_test_grain:accumulate(Ref, Arg)
+    end,
     erleans_timer:start(F, a, 5, 5),
     {ok, State, [{reply, From, ok}]};
-
 handle_call(long_timer, From, State) ->
     F1 = fun(Ref, Arg) ->
-                 timer:sleep(90),
-                 timer_test_grain:accumulate(Ref, {Arg, self()})
-         end,
+        timer:sleep(90),
+        timer_test_grain:accumulate(Ref, {Arg, self()})
+    end,
     F2 = fun(Ref, Arg) ->
-                 timer_test_grain:accumulate(Ref, {Arg, self()})
-         end,
+        timer_test_grain:accumulate(Ref, {Arg, self()})
+    end,
     erleans_timer:start(F1, long, 1, 1000),
     erleans_timer:start(F2, short, 5, 15),
     {ok, State, [{reply, From, ok}]};
-
 handle_call(start_one_timer, From, State) ->
     erleans_timer:start(fun acc/2, a, 5, 10),
     {ok, State, [{reply, From, ok}]};
 handle_call(cancel_one_timer, From, State) ->
     erleans_timer:cancel(),
     {ok, State, [{reply, From, ok}]};
-
 handle_call(stop, From, State) ->
     {deactivate, State, [{reply, From, ok}]};
-
 handle_call(save, From, State) ->
     {ok, State, [{reply, From, ok}, save_state]}.
 

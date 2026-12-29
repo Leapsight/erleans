@@ -32,19 +32,27 @@ start_link() ->
     partisan_gen_supervisor:start_link({local, ?SERVER}, ?MODULE, []).
 
 init([]) ->
-    SupFlags = #{strategy => one_for_all,
-                 intensity => 5,
-                 period => 10},
-    ChildSpecs = [#{id => erleans_provider_sup,
-                    start => {erleans_provider_sup, start_link, []},
-                    restart => permanent,
-                    type => supervisor,
-                    shutdown => infinity},
-                  #{id => erleans_providers,
-                    start => {erleans_providers, start_link, []},
-                    restart => permanent,
-                    type => worker,
-                    shutdown => 5000}],
+    SupFlags = #{
+        strategy => one_for_all,
+        intensity => 5,
+        period => 10
+    },
+    ChildSpecs = [
+        #{
+            id => erleans_provider_sup,
+            start => {erleans_provider_sup, start_link, []},
+            restart => permanent,
+            type => supervisor,
+            shutdown => infinity
+        },
+        #{
+            id => erleans_providers,
+            start => {erleans_providers, start_link, []},
+            restart => permanent,
+            type => worker,
+            shutdown => 5000
+        }
+    ],
     {ok, {SupFlags, ChildSpecs}}.
 
 %%====================================================================

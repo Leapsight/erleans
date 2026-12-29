@@ -3,20 +3,24 @@
 -behaviour(erleans_provider).
 -behaviour(partisan_gen_server).
 
--export([start_link/2,
-         all/2,
-         read/3,
-         read_by_hash/3,
-         insert/5,
-         insert/6,
-         update/6,
-         update/7,
-         delete/3]).
+-export([
+    start_link/2,
+    all/2,
+    read/3,
+    read_by_hash/3,
+    insert/5,
+    insert/6,
+    update/6,
+    update/7,
+    delete/3
+]).
 
--export([init/1,
-         handle_call/3,
-         handle_cast/2,
-         handle_info/2]).
+-export([
+    init/1,
+    handle_call/3,
+    handle_cast/2,
+    handle_info/2
+]).
 
 start_link(ProviderName, Args) ->
     partisan_gen_server:start_link({local, ProviderName}, ?MODULE, [ProviderName, Args], []).
@@ -38,8 +42,10 @@ read(Type, ProviderName, Id) ->
     end.
 
 read_by_hash(Type, ProviderName, Hash) ->
-    {ok, [{Id, Type, ETag, Object} ||
-             {Id, _, _, ETag, Object} <- ets:match_object(ProviderName, {'_', Type, Hash, '_', '_'})]}.
+    {ok, [
+        {Id, Type, ETag, Object}
+     || {Id, _, _, ETag, Object} <- ets:match_object(ProviderName, {'_', Type, Hash, '_', '_'})
+    ]}.
 
 insert(Type, ProviderName, Id, State, ETag) ->
     insert(Type, ProviderName, Id, erlang:phash2({Id, Type}), State, ETag).
@@ -64,7 +70,6 @@ update(Type, ProviderName, Id, Hash, State, ETag, NewETag) ->
 
 delete(_Type, ProviderName, Id) ->
     ets:delete(ProviderName, Id).
-
 
 init([ProviderName, _]) ->
     Tid = ets:new(ProviderName, [public, named_table, set, {keypos, 1}]),

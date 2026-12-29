@@ -11,9 +11,8 @@
 
 -include("test_utils.hrl").
 
-
 all() ->
-     [
+    [
         {group, main}
     ].
 
@@ -28,7 +27,6 @@ groups() ->
         ]}
     ].
 
-
 init_per_group(_, Config) ->
     application:load(partisan),
     application:load(bondy_mst),
@@ -40,8 +38,7 @@ init_per_group(_, Config) ->
     {ok, _} = application:ensure_all_started(bondy_mst),
     {ok, _} = application:ensure_all_started(erleans),
     GrainRef = erleans:get_grain(test_grain, <<"grain1">>),
-    [{grainref, GrainRef}|Config].
-
+    [{grainref, GrainRef} | Config].
 
 end_per_group(_, _Config) ->
     application:stop(erleans),
@@ -51,31 +48,22 @@ end_per_group(_, _Config) ->
     application:unload(bondy_mst),
     ok.
 
-
 init_per_suite(Config) ->
     dbg:stop(),
     Config.
 
-
 end_per_suite(_Config) ->
     ok.
-
 
 init_per_testcase(_, Config) ->
     Config.
 
-
 end_per_testcase(_, _Config) ->
     ok.
-
-
-
 
 %% =============================================================================
 %% CASES
 %% =============================================================================
-
-
 
 register_name(_) ->
     ?assertMatch(
@@ -84,20 +72,19 @@ register_name(_) ->
         "I (caller) am not a grain, so register should be disallowed"
     ).
 
-
 whereis_name(Config) ->
     GrainRef = ?config(grainref, Config),
     {ok, 0} = test_grain:call_counter(GrainRef),
     %% Grain should have beend activated and registered
 
     Node = partisan:node(),
-    ?assertMatch([Node|_PidStr], erleans_pm:whereis_name(GrainRef)),
+    ?assertMatch([Node | _PidStr], erleans_pm:whereis_name(GrainRef)),
 
     erleans_grain:deactivate(GrainRef).
 
-
 stale_local_entry(_Config) ->
-    GrainRef = #{id => <<"test_grain">>,
+    GrainRef = #{
+        id => <<"test_grain">>,
         implementing_module => erleans_dummy_grain,
         placement => prefer_local,
         provider => {erleans_provider_ets, in_memory}
@@ -120,16 +107,15 @@ stale_local_entry(_Config) ->
 
     ok = erleans_pm:remove_(GrainRef, partisan:self()).
 
-
 unreachable_remote_entry(Config) ->
     GrainRef = ?config(grainref, Config),
 
     %% We simulate a previous remote registration. It could be alive or dead
     %% but as we are not connected to that node we should consider it dead.
     Pid = spawn(fun() -> ok end),
-    [_|PidStr] = partisan_remote_ref:from_term(Pid),
+    [_ | PidStr] = partisan_remote_ref:from_term(Pid),
     UnreachableNode = 'foo@127.0.0.1',
-    PidRef1 = [UnreachableNode|PidStr],
+    PidRef1 = [UnreachableNode | PidStr],
     ok = erleans_pm:register_name_(GrainRef, PidRef1),
 
     ?assertMatch(
@@ -177,16 +163,16 @@ reachable_stale_remote_entry(Config) ->
     %% when there was a registration on a previous instantiation of a node
     %% that remained in the global store (another node's replica)
     %% and re-emerges here via active anti-entropy.
-    PidRef1 = ['foo@127.0.0.1'|<<"#Pid<0.5000.0>">>],
+    PidRef1 = ['foo@127.0.0.1' | <<"#Pid<0.5000.0>">>],
     ok = erleans_pm:register_name_(GrainRef, PidRef1),
 
-
     meck:new(erleans_pm, [passthrough]),
-    meck:expect(erleans_pm, grain_ref,
+    meck:expect(
+        erleans_pm,
+        grain_ref,
         fun
             (Pid) when is_pid(Pid) ->
                 meck:passthrough(Pid);
-
             (PidRef) ->
                 case partisan:node(PidRef) == partisan:node() of
                     true ->
@@ -215,7 +201,3 @@ reachable_stale_remote_entry(Config) ->
     ),
 
     ok.
-
-
-
-

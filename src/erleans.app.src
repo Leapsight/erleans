@@ -1,29 +1,33 @@
-{application, erleans,
- [{description, "Erleans: Like Orleans but Erlang"},
-  {vsn, {file, "VERSION"}},
-  {registered, []},
-  {mod, {erleans_app, []}},
-  {applications,
-   [kernel,
-    stdlib,
-    sasl,
-    uuid,
-    gproc,
-    sbroker,
-    %% erlware_commons,
-    bondy_mst,
-    resulto,
-    opentelemetry_api
-   ]},
-  {modules, []},
-  {env, [{deactivate_after, 2700000}, %% 45 minutes
-         {refresh_interval, 5000},
-         {num_partitions, 128},
-         {pm_partitions, 4},  %% Number of registry partitions
-         %% Milliseconds between removals of replaced registry pages, which are
-         %% kept for at least this long. Use `undefined' to disable.
-         {crdt_gc_interval, 30000}]},
+{application, erleans, [
+    {description, "Erleans: Like Orleans but Erlang"},
+    {vsn, {file, "VERSION"}},
+    {registered, []},
+    {mod, {erleans_app, []}},
+    {applications, [
+        kernel,
+        stdlib,
+        sasl,
+        uuid,
+        gproc,
+        sbroker,
+        %% erlware_commons,
+        bondy_mst,
+        resulto,
+        opentelemetry_api
+    ]},
+    {modules, []},
+    %% 45 minutes
+    {env, [
+        {deactivate_after, 2700000},
+        {refresh_interval, 5000},
+        {num_partitions, 128},
+        %% Number of registry partitions
+        {pm_partitions, 4},
+        %% Milliseconds between removals of replaced registry pages, which are
+        %% kept for at least this long. Use `undefined' to disable.
+        {crdt_gc_interval, 30000}
+    ]},
 
-  {licenses, ["Apache 2"]},
-  {links, [{"GitHub", "https://github.com/erleans/erleans"}]}
- ]}.
+    {licenses, ["Apache 2"]},
+    {links, [{"GitHub", "https://github.com/erleans/erleans"}]}
+]}.

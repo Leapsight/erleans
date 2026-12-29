@@ -45,7 +45,9 @@ This is stored on `bondy_mst`.
 
 -define(PERSISTENT_KEY(PartitionId), {?MODULE, tree, PartitionId}).
 -define(TREE(PartitionId), persistent_term:get(?PERSISTENT_KEY(PartitionId))).
--define(MONITOR_TAB(PartitionId), list_to_atom("erleans_registry_partition_monitor_" ++ integer_to_list(PartitionId))).
+-define(MONITOR_TAB(PartitionId),
+    list_to_atom("erleans_registry_partition_monitor_" ++ integer_to_list(PartitionId))
+).
 -define(TIMEOUT, 15000).
 -define(CRDT_GC_INTERVAL, erleans_config:get(crdt_gc_interval, undefined)).
 
@@ -57,19 +59,19 @@ This is stored on `bondy_mst`.
 ]).
 
 -record(state, {
-    partition_id                ::  pos_integer(),
-    crdt                        ::  bondy_mst_crdt:t(),
-    partisan_channel            ::  partisan:channel(),
-    initial_sync = false        ::  boolean(),
-    crdt_gc_tref                ::  undefined | reference()
+    partition_id :: pos_integer(),
+    crdt :: bondy_mst_crdt:t(),
+    partisan_channel :: partisan:channel(),
+    initial_sync = false :: boolean(),
+    crdt_gc_tref :: undefined | reference()
 }).
 
--type t()                   ::  #state{}.
--type grain_key()           ::  {GrainId :: any(), ImplMod :: module()}.
--type gossip_id()           ::  {
-                                    Peer :: bondy_mst_crdt:node_id(),
-                                    Root :: bondy_mst:hash()
-                                }.
+-type t() :: #state{}.
+-type grain_key() :: {GrainId :: any(), ImplMod :: module()}.
+-type gossip_id() :: {
+    Peer :: bondy_mst_crdt:node_id(),
+    Root :: bondy_mst:hash()
+}.
 
 %% API - Partition-specific functions (called by erleans_pm router)
 -export([start_link/2]).
@@ -112,10 +114,10 @@ This is stored on `bondy_mst`.
 
 %% TEST API
 -ifdef(TEST).
-    -export([add_/3]).
-    -export([remove_/3]).
-    -export([register_name_/3]).
-    -export([unregister_name_/3]).
+-export([add_/3]).
+-export([remove_/3]).
+-export([register_name_/3]).
+-export([unregister_name_/3]).
 -endif.
 
 -compile({no_auto_import, [monitor/2]}).
@@ -123,13 +125,9 @@ This is stored on `bondy_mst`.
 -compile({no_auto_import, [demonitor/1]}).
 -compile({no_auto_import, [demonitor/2]}).
 
-
-
 %% =============================================================================
 %% API
 %% =============================================================================
-
-
 
 ?DOC("""
 Returns the registered name for a partition ID.
@@ -139,7 +137,6 @@ Returns the registered name for a partition ID.
 partition_name(PartitionId) ->
     list_to_atom("erleans_registry_partition_" ++ integer_to_list(PartitionId)).
 
-
 ?DOC("""
 Starts a partition server with given ID and registers it in gproc_pool.
 """).
@@ -148,7 +145,6 @@ Starts a partition server with given ID and registers it in gproc_pool.
 start_link(PartitionId, PoolName) ->
     Name = partition_name(PartitionId),
     partisan_gen_server:start_link({local, Name}, ?MODULE, [PartitionId, PoolName], ?OPTS).
-
 
 ?DOC("""
 Registers a grain in this specific partition.
@@ -162,7 +158,6 @@ Registers a grain in this specific partition.
 register_name(PartitionPid, GrainRef) ->
     partisan_gen_server:call(PartitionPid, {register_name, GrainRef}, ?TIMEOUT).
 
-
 ?DOC("""
 Unregisters a grain from this specific partition.
 """).
@@ -170,7 +165,6 @@ Unregisters a grain from this specific partition.
 
 unregister_name(PartitionPid, GrainRef) ->
     partisan_gen_server:call(PartitionPid, {unregister_name, GrainRef}).
-
 
 ?DOC("""
 Returns a process reference for GrainRef from this partition.
@@ -181,7 +175,6 @@ Returns a process reference for GrainRef from this partition.
 whereis_name(PartitionPid, GrainRef) ->
     whereis_name(PartitionPid, GrainRef, [safe]).
 
-
 ?DOC("""
 Returns a process reference for GrainRef from this partition with options.
 """).
@@ -191,7 +184,6 @@ Returns a process reference for GrainRef from this partition with options.
 whereis_name(PartitionPid, GrainRef, Opts) ->
     partisan_gen_server:call(PartitionPid, {whereis_name, GrainRef, Opts}).
 
-
 ?DOC("""
 Lookups all registered grains under name GrainRef in this partition.
 """).
@@ -199,7 +191,6 @@ Lookups all registered grains under name GrainRef in this partition.
 
 lookup(PartitionPid, GrainRef) ->
     partisan_gen_server:call(PartitionPid, {lookup, GrainRef}).
-
 
 ?DOC("""
 Returns the grain_ref for a process reference from this partition.
@@ -209,7 +200,6 @@ Returns the grain_ref for a process reference from this partition.
 
 grain_ref(PartitionPid, ProcRef) ->
     partisan_gen_server:call(PartitionPid, {grain_ref, ProcRef}).
-
 
 ?DOC("""
 Returns list of all registry entries from this partition.
@@ -224,17 +214,12 @@ to_list(PartitionPid) ->
 to_list(PartitionPid, Opts) ->
     partisan_gen_server:call(PartitionPid, {to_list, Opts}).
 
-
 info(PartitionPid) ->
     partisan_gen_server:call(PartitionPid, info).
-
-
 
 %% =============================================================================
 %% BONDY_MST_CRDT CALLBACKS
 %% =============================================================================
-
-
 
 ?DOC("""
 Implementation of the `bondy_mst_crdt` callback.
@@ -244,7 +229,6 @@ The partition name is passed as the first argument from callback_args.
 send(PartitionName, Peer, Message) ->
     partisan_gen_server:cast({PartitionName, Peer}, {crdt_message, Message}).
 
-
 ?DOC("""
 Implementation of the `bondy_mst_crdt` callback.
 Broadcasts message `Gossip` to peers using Plumtree (Epidemis broadcast trees).
@@ -253,7 +237,6 @@ The partition name is passed as the first argument from callback_args.
 broadcast(_PartitionName, Gossip) ->
     partisan:broadcast(Gossip, ?MODULE).
 
-
 ?DOC("""
 Implementation of the `bondy_mst_crdt` callback.
 Removes stale entries and duplicates after merge.
@@ -261,7 +244,6 @@ The partition name is passed as the first argument from callback_args.
 """).
 on_merge(PartitionName, Peer) ->
     partisan_gen_server:cast(PartitionName, {crdt_on_merge, Peer}).
-
 
 %% Legacy callback functions - required for behavior completeness but not used with callback_args
 send(_Peer, _Message) ->
@@ -276,13 +258,9 @@ on_merge(_Peer) ->
     %% Not called when using callback_args, but required by behavior
     ok.
 
-
-
 %% =============================================================================
 %% PARTISAN_PLUMTREE_BROADCAST_HANDLER CALLBACKS
 %% =============================================================================
-
-
 
 ?DOC("""
 Implementation of the `partisan_plumtree_backend` callback.
@@ -292,7 +270,6 @@ Returns the channel to be used when broadcasting.
 
 broadcast_channel() ->
     application:get_env(erleans, partisan_broadcast_channel, undefined).
-
 
 ?DOC("""
 Implementation of the `partisan_plumtree_backend` callback.
@@ -313,7 +290,6 @@ broadcast_data(Gossip) ->
     #{from := Peer, root := Root} = bondy_mst_crdt:gossip_data(Gossip),
     {{Peer, Root}, Gossip}.
 
-
 ?DOC("""
 Implementation of the `partisan_plumtree_backend` callback.
 Merges a remote copy of an object record sent via broadcast w/ the
@@ -333,7 +309,6 @@ merge(_Id, Gossip) ->
     PartitionPid = select_partition_for_gossip(Gossip),
     partisan_gen_server:call(PartitionPid, {crdt_merge, Gossip}).
 
-
 ?DOC("""
 Implementation of the `partisan_plumtree_backend` callback.
 Same as merge/2 but merges the object on `Node'
@@ -345,7 +320,8 @@ partisan_plumtree_broadcast_handler behaviour.
 -spec merge(
     Peer :: node(),
     Root :: bondy_mst:hash(),
-    Payload :: bondy_mst_crdt:gossip()) -> boolean().
+    Payload :: bondy_mst_crdt:gossip()
+) -> boolean().
 
 merge(Peer, _Root, Gossip) ->
     %% For remote calls, we need the registered name, not the PID
@@ -355,12 +331,13 @@ merge(Peer, _Root, Gossip) ->
             try
                 partisan_gen_server:call({PartitionName, Peer}, {crdt_merge, Gossip})
             catch
-                _:_ -> false  % Return false if the call fails
+                % Return false if the call fails
+                _:_ -> false
             end;
-        undefined -> 
-            false  % Return false if partition not registered
+        undefined ->
+            % Return false if partition not registered
+            false
     end.
-
 
 ?DOC("""
 Implementation of the `partisan_plumtree_backend` callback.
@@ -391,11 +368,10 @@ is_stale({_Peer, _Root}) ->
     %% and we send ourself a message to potentially init a merge with the peer
     %% i.e. in this case we take the job of synchonising the CRDT in out hands
     %% instead of relying on Plumtree.
-    %% 
+    %%
     %% Since we don't have gossip context here, we broadcast to all partitions
     %% Each partition will check if it's stale for this peer/root combination
-    
-    
+
     %% TODO: it could be wrong!!!!
     %% Option 1: Route to All Partitions (Current - but inefficient)
     %% Option 2: Always Return true (Skip Plumtree optimization)
@@ -408,7 +384,6 @@ is_stale({_Peer, _Root}) ->
     %% Cast to the same partition on the peer node
     % partisan_gen_server:cast({PartitionName, Peer}, {crdt_maybe_merge, partisan:node(), Root}),
     true.
-
 
 ?DOC("""
 Implementation of the `partisan_plumtree_backend` callback.
@@ -434,7 +409,6 @@ graft({_Peer, _Root}) ->
     %% partisan_gen_server:call(?MODULE, {crdt_graft, Peer, Root}).
     {error, disabled}.
 
-
 ?DOC("""
 Calls `sync/1`.
 """).
@@ -442,7 +416,6 @@ Calls `sync/1`.
 
 exchange(Peer) ->
     exchange(Peer, #{}).
-
 
 ?DOC("""
 Calls `sync/2`.
@@ -461,7 +434,6 @@ Calls `exchange/2` with an empty map as the second argument.
 sync(Peer) ->
     sync(Peer, #{}).
 
-
 ?DOC("""
 Triggers a synchronisation exchange with a peer.
 """).
@@ -476,24 +448,20 @@ sync(Peer, Opts) ->
     [partisan_gen_server:cast(Pid, {crdt_trigger, Peer, Opts}) || Pid <- Workers],
     ok.
 
-    % Results = [partisan_gen_server:call(Pid, {crdt_trigger, Peer, Opts}) || Pid <- Workers],
-    % %% Return ok if any partition succeeded, otherwise return the first error
-    % case lists:any(fun(Result) -> Result =:= ok end, Results) of
-    %     true -> ok;
-    %     false -> 
-    %         case lists:keyfind(error, 1, Results) of
-    %             false -> ok;
-    %             Error -> Error
-    %         end
-    % end.
-
-
+% Results = [partisan_gen_server:call(Pid, {crdt_trigger, Peer, Opts}) || Pid <- Workers],
+% %% Return ok if any partition succeeded, otherwise return the first error
+% case lists:any(fun(Result) -> Result =:= ok end, Results) of
+%     true -> ok;
+%     false ->
+%         case lists:keyfind(error, 1, Results) of
+%             false -> ok;
+%             Error -> Error
+%         end
+% end.
 
 %% =============================================================================
 %% PARTISAN_GEN_SERVER BEHAVIOR CALLBACKS
 %% =============================================================================
-
-
 
 -spec init([pos_integer() | atom()]) -> {ok, State :: t()}.
 
@@ -527,8 +495,8 @@ init([PartitionId, PoolName]) ->
     PartitionName = partition_name(PartitionId),
     Opts = #{
         hash_algorithm => sha256,
-        merger => fun(GrainKey, AWSet1, AWSet2) -> 
-            mst_merge_value(PartitionId, GrainKey, AWSet1, AWSet2) 
+        merger => fun(GrainKey, AWSet1, AWSet2) ->
+            mst_merge_value(PartitionId, GrainKey, AWSet1, AWSet2)
         end,
         store => bondy_mst_ets_store,
         store_opts => #{
@@ -562,8 +530,7 @@ init([PartitionId, PoolName]) ->
         crdt = CRDT,
         partisan_channel = Channel
     },
-    
-    
+
     %% Connect to gproc_pool immediately
     case gproc_pool:connect_worker(PoolName, {partition, PartitionId}) of
         true ->
@@ -581,9 +548,8 @@ init([PartitionId, PoolName]) ->
             }),
             error({pool_connection_failed, Error})
     end,
-    
-    {ok, State, {continue, monitor_existing}}.
 
+    {ok, State, {continue, monitor_existing}}.
 
 handle_continue(monitor_existing, #state{partition_id = PartitionId} = State0) ->
     MonitorTab = ?MONITOR_TAB(PartitionId),
@@ -594,22 +560,21 @@ handle_continue(monitor_existing, #state{partition_id = PartitionId} = State0) -
     %% we would iterate over registrations that were done by a previous
     %% instance of this server before it crashed.
     %% We re-register/monitor alive pids and remove dead ones.
-    Fun = fun
-        ({Pid, GrainRef, _OldMRef}, Acc0) ->
-            case erlang:is_process_alive(Pid) of
-                true ->
-                    %% The process is still alive, but the monitor has died with
-                    %% the previous instance of this gen_server, so we monitor
-                    %% again. We use relaxed mode which allows us to update the
-                    %% existing registration on ?MONITOR_TAB and the MST.
-                    {_, Acc} = do_register_name(Acc0, GrainRef, Pid, relaxed),
-                    Acc;
-                false ->
-                    %% The process has died, so we unregister. This will also
-                    %% remove the registration from the MST.
-                    {_, Acc} = do_unregister_name(Acc0, GrainRef, Pid),
-                    Acc
-            end
+    Fun = fun({Pid, GrainRef, _OldMRef}, Acc0) ->
+        case erlang:is_process_alive(Pid) of
+            true ->
+                %% The process is still alive, but the monitor has died with
+                %% the previous instance of this gen_server, so we monitor
+                %% again. We use relaxed mode which allows us to update the
+                %% existing registration on ?MONITOR_TAB and the MST.
+                {_, Acc} = do_register_name(Acc0, GrainRef, Pid, relaxed),
+                Acc;
+            false ->
+                %% The process has died, so we unregister. This will also
+                %% remove the registration from the MST.
+                {_, Acc} = do_unregister_name(Acc0, GrainRef, Pid),
+                Acc
+        end
     end,
     State1 = lists:foldl(Fun, State0, ets:tab2list(MonitorTab)),
 
@@ -618,10 +583,8 @@ handle_continue(monitor_existing, #state{partition_id = PartitionId} = State0) -
     %% We should now have all existing local grains re-registered on this
     %% server and broadcast messages sent to cluster peers.
     {noreply, State};
-
 handle_continue(_, State) ->
     {noreply, State}.
-
 
 handle_call({register_name, GrainRef}, {Caller, _}, State0) when is_pid(Caller) ->
     case lookup_local_pid(State0#state.partition_id, GrainRef) of
@@ -631,7 +594,7 @@ handle_call({register_name, GrainRef}, {Caller, _}, State0) when is_pid(Caller) 
                 [] ->
                     {Reply, State} = do_register_name(State0, GrainRef, Caller),
                     {reply, Reply, State};
-                [ProcRef|_] ->
+                [ProcRef | _] ->
                     {reply, {error, {already_in_use, ProcRef}}, State0}
             end;
         Pid when Pid == Caller ->
@@ -640,25 +603,19 @@ handle_call({register_name, GrainRef}, {Caller, _}, State0) when is_pid(Caller) 
             ProcRef = partisan_remote_ref:from_term(Pid),
             {reply, {error, {already_in_use, ProcRef}}, State0}
     end;
-
 handle_call({register_name, _}, _From, State) ->
     {reply, {error, not_local}, State};
-
 handle_call({unregister_name, GrainRef}, {Caller, _}, State0) when is_pid(Caller) ->
     {Reply, State} = do_unregister_name(State0, GrainRef, Caller),
     {reply, Reply, State};
-
 handle_call({unregister_name, _}, _From, State) ->
     {reply, {error, not_local}, State};
-
 handle_call({whereis_name, #{placement := stateless} = GrainRef, _}, _From, State) ->
     Reply = whereis_stateless(GrainRef),
     {reply, Reply, State};
-
 handle_call({whereis_name, #{placement := {stateless, _}} = GrainRef, _}, _From, State) ->
     Reply = whereis_stateless(GrainRef),
     {reply, Reply, State};
-
 handle_call({whereis_name, GrainRef, Opts}, _From, State) ->
     case do_lookup(State, GrainRef) of
         [] ->
@@ -667,36 +624,36 @@ handle_call({whereis_name, GrainRef, Opts}, _From, State) ->
             Reply = pick(ProcRefs, Opts),
             {reply, Reply, State}
     end;
-
 handle_call({lookup, GrainRef}, _From, State) ->
     Reply = do_lookup(State, GrainRef),
     {reply, Reply, State};
-
 handle_call({grain_ref, Pid}, _From, State) when is_pid(Pid) ->
-    Reply = case monitor_lookup(State#state.partition_id, Pid) of
-        {Pid, GrainRef, _} ->
-            {ok, GrainRef};
-        undefined ->
-            {error, not_found}
-    end,
+    Reply =
+        case monitor_lookup(State#state.partition_id, Pid) of
+            {Pid, GrainRef, _} ->
+                {ok, GrainRef};
+            undefined ->
+                {error, not_found}
+        end,
     {reply, Reply, State};
-
 handle_call({grain_ref, ProcRef}, _From, State) ->
-    Reply = case partisan_remote_ref:is_local(ProcRef) of
-        true ->
-            {_, Reply0, _} = handle_call({grain_ref, partisan_remote_ref:to_term(ProcRef)}, undefined, State),
-            Reply0;
-        false ->
-            Peer = partisan:node(ProcRef),
-            case partisan_rpc:call(Peer, ?MODULE, grain_ref, [self(), ProcRef], 5000) of
-                {badrpc, Reason} ->
-                    {error, Reason};
-                Result ->
-                    Result
-            end
-    end,
+    Reply =
+        case partisan_remote_ref:is_local(ProcRef) of
+            true ->
+                {_, Reply0, _} = handle_call(
+                    {grain_ref, partisan_remote_ref:to_term(ProcRef)}, undefined, State
+                ),
+                Reply0;
+            false ->
+                Peer = partisan:node(ProcRef),
+                case partisan_rpc:call(Peer, ?MODULE, grain_ref, [self(), ProcRef], 5000) of
+                    {badrpc, Reason} ->
+                        {error, Reason};
+                    Result ->
+                        Result
+                end
+        end,
     {reply, Reply, State};
-
 handle_call({to_list, Opts}, _From, #state{partition_id = _PartitionId, crdt = CRDT} = State) ->
     Tree = bondy_mst_crdt:tree(CRDT),
     L = bondy_mst:fold(
@@ -717,13 +674,12 @@ handle_call({to_list, Opts}, _From, #state{partition_id = _PartitionId, crdt = C
         []
     ),
     {reply, lists:reverse(L), State};
-
 handle_call({crdt_merge, Gossip}, _From, State) ->
     CRDT0 = State#state.crdt,
     Root0 = bondy_mst_crdt:root(CRDT0),
     CRDT = bondy_mst_crdt:handle(CRDT0, Gossip),
     Root = bondy_mst_crdt:root(CRDT),
-    
+
     %% Required by Plumtree.
     %% Merges a remote copy of an object record sent via broadcast w/ the
     %% local view for the key contained in the message id. If the remote copy is
@@ -734,7 +690,6 @@ handle_call({crdt_merge, Gossip}, _From, State) ->
     %% bondy_mst_crdt:handle/2 we reply `false`.
     Reply = Root =/= Root0,
     {reply, Reply, State#state{crdt = CRDT}};
-
 handle_call(info, _From, #state{partition_id = PartitionId, crdt = CRDT} = State) ->
     MonitorTab = ?MONITOR_TAB(PartitionId),
     Reply = #{
@@ -748,54 +703,45 @@ handle_call(info, _From, #state{partition_id = PartitionId, crdt = CRDT} = State
         }
     },
     {reply, Reply, State};
-
 %% TEST API - These handle_call clauses are used by the test suite
 handle_call({register_name_test, GrainRef, ProcRef}, _From, State0) ->
     %% Used for testing only
     {Reply, State} = do_register_name_test(State0, GrainRef, ProcRef),
     {reply, Reply, State};
-
 handle_call({unregister_name_test, GrainRef, ProcRef}, _From, State0) ->
     %% Used for testing only
     Key = grain_key(GrainRef),
     {Reply, State} = do_unregister_name_test(State0, Key, ProcRef),
     {reply, Reply, State};
-
 handle_call({add_test, GrainRef, ProcRef}, _From, State0) ->
     %% Used for testing only
     Key = grain_key(GrainRef),
     State = add(State0, Key, ProcRef, partisan_remote_ref:node(ProcRef)),
     {reply, ok, State};
-
 handle_call({remove_test, GrainRef, ProcRef}, _From, State0) ->
     %% Used for testing only
     Key = grain_key(GrainRef),
     State = remove(State0, Key, ProcRef, partisan_remote_ref:node(ProcRef)),
     {reply, ok, State};
-
 handle_call(_Request, _From, State) ->
     {reply, {error, unknown_call}, State}.
 
 -spec handle_cast(Request :: term(), State :: t()) -> {noreply, NewState :: t()}.
 handle_cast({crdt_maybe_merge, Peer, Root}, State) ->
-    Root == bondy_mst_crdt:root(State#state.crdt)
-        andalso bondy_mst_crdt:trigger(State#state.crdt, Peer),
+    Root == bondy_mst_crdt:root(State#state.crdt) andalso
+        bondy_mst_crdt:trigger(State#state.crdt, Peer),
     {noreply, State};
-
 handle_cast({crdt_on_merge, _Peer}, #state{initial_sync = false} = State0) ->
     State = remove_stale(State0#state{initial_sync = true}),
     ok = maybe_deactivate_local_duplicates(State),
     {noreply, State};
-
 handle_cast({crdt_on_merge, _Peer}, #state{initial_sync = true} = State) ->
     ok = maybe_deactivate_local_duplicates(State),
     {noreply, State};
-
 handle_cast({crdt_message, Msg}, State) ->
     logger:debug("Partition ~p: Received CRDT message from peer", [State#state.partition_id]),
     CRDT = bondy_mst_crdt:handle(State#state.crdt, Msg),
     {noreply, State#state{crdt = CRDT}};
-
 handle_cast({force_unregister_name, GrainKey, ProcRef}, State0) ->
     case partisan_remote_ref:is_local(ProcRef) of
         true ->
@@ -805,35 +751,28 @@ handle_cast({force_unregister_name, GrainKey, ProcRef}, State0) ->
         false ->
             {noreply, State0}
     end;
-
 handle_cast({crdt_trigger, Peer, _Opts}, State) ->
     %% This only sends our root to the peer
     _ = bondy_mst_crdt:trigger(State#state.crdt, Peer),
     {noreply, State};
-
 handle_cast(_Request, State) ->
     {noreply, State}.
 
 -spec handle_info(Message :: term(), State :: t()) -> {noreply, NewState :: t()}.
 handle_info({'ETS-TRANSFER', _, _, []}, State) ->
     {noreply, State};
-
 handle_info({crdt_gc, Epoch}, State0) ->
     State = do_gc(State0, Epoch),
     {noreply, State};
-
 handle_info({nodedown, Node}, State) ->
     CRDT = bondy_mst_crdt:cancel_merge(State#state.crdt, Node),
     {noreply, State#state{crdt = CRDT}};
-
 handle_info({nodeup, _Node}, State) ->
     {noreply, State};
-
 handle_info({'DOWN', MRef, process, Pid, _Info}, State0) when is_pid(Pid) ->
     ?LOG_INFO(#{message => "Grain down", pid => Pid, mref => MRef}),
     {_, State} = do_unregister_process(State0, Pid),
     {noreply, State};
-
 handle_info(Event, State) ->
     ?LOG_INFO(#{message => "Received unknown event", event => Event}),
     {noreply, State}.
@@ -843,25 +782,23 @@ terminate(_Reason, #state{partition_id = PartitionId} = State) ->
     %% Only stop monitoring if we're the last partition
     try
         case length(erleans_pm:get_all_partition_pids()) =< 1 of
-            true -> 
+            true ->
                 partisan:monitor_nodes(false);
-            false -> 
-                ok  % Other partitions still need monitoring
+            false ->
+                % Other partitions still need monitoring
+                ok
         end
     catch
-        _:_ -> ok  % Ignore errors during shutdown
+        % Ignore errors during shutdown
+        _:_ -> ok
     end,
     ok = unregister_all_local(State),
     _ = persistent_term:erase(?PERSISTENT_KEY(PartitionId)),
     ok.
 
-
-
 %% =============================================================================
 %% PRIVATE
 %% =============================================================================
-
-
 
 %% -----------------------------------------------------------------------------
 %% @private
@@ -887,10 +824,8 @@ schedule_gc(State) ->
             State#state{crdt_gc_tref = TRef}
     end.
 
-
 do_lookup(#state{partition_id = PartitionId, crdt = CRDT}, #{id := _} = GrainRef) ->
     do_lookup(#state{partition_id = PartitionId, crdt = CRDT}, grain_key(GrainRef));
-
 do_lookup(#state{crdt = CRDT}, {_, _} = GrainKey) ->
     Tree = bondy_mst_crdt:tree(CRDT),
     case bondy_mst:get(Tree, GrainKey) of
@@ -905,12 +840,13 @@ add(#state{} = State, GrainKey, Value) ->
 
 add(#state{crdt = CRDT0} = State, Key, Value, Node) ->
     Tree = bondy_mst_crdt:tree(CRDT0),
-    AWSet1 = case bondy_mst:get(Tree, Key) of
-        undefined ->
-            state_awset:new();
-        AWSet0 ->
-            AWSet0
-    end,
+    AWSet1 =
+        case bondy_mst:get(Tree, Key) of
+            undefined ->
+                state_awset:new();
+            AWSet0 ->
+                AWSet0
+        end,
     {ok, AWSet} = state_type:mutate({add, Value}, Node, AWSet1),
     CRDT = bondy_mst_crdt:put(CRDT0, Key, AWSet),
     State#state{crdt = CRDT}.
@@ -927,12 +863,13 @@ remove(#state{crdt = CRDT0} = State, Key, Value, Node, Opts) ->
 
 crdt_remove(CRDT, Key, Value, Node, Opts) ->
     Tree = bondy_mst_crdt:tree(CRDT),
-    AWSet1 = case bondy_mst:get(Tree, Key) of
-        undefined ->
-            state_awset:new();
-        AWSet0 ->
-            AWSet0
-    end,
+    AWSet1 =
+        case bondy_mst:get(Tree, Key) of
+            undefined ->
+                state_awset:new();
+            AWSet0 ->
+                AWSet0
+        end,
     {ok, AWSet} = state_type:mutate({rmv, Value}, Node, AWSet1),
     bondy_mst_crdt:put(CRDT, Key, AWSet, Opts).
 
@@ -1095,7 +1032,9 @@ sort_conflicting_values(AWSet) ->
 do_register_name(State, GrainRef, Pid) ->
     do_register_name(State, GrainRef, Pid, strict).
 
-do_register_name(#state{partition_id = PartitionId} = State0, GrainRef, Pid, Mode) when is_pid(Pid) ->
+do_register_name(#state{partition_id = PartitionId} = State0, GrainRef, Pid, Mode) when
+    is_pid(Pid)
+->
     case monitor(PartitionId, GrainRef, Pid, Mode) of
         ok ->
             Key = grain_key(GrainRef),
@@ -1123,7 +1062,9 @@ do_unregister_name(#state{partition_id = PartitionId} = State0, GrainRef, Pid) w
     State = remove(State0, Key, Value),
     {ok, State}.
 
-do_unregister_name_by_key(#state{partition_id = PartitionId} = State0, GrainKey, Pid) when is_pid(Pid) ->
+do_unregister_name_by_key(#state{partition_id = PartitionId} = State0, GrainKey, Pid) when
+    is_pid(Pid)
+->
     MonitorTab = ?MONITOR_TAB(PartitionId),
     ok = demonitor(MonitorTab, Pid),
     true = ets:delete(MonitorTab, Pid),
@@ -1168,7 +1109,6 @@ monitor(PartitionId, GrainRef, Pid, strict) when is_pid(Pid) ->
             {OtherPid, GrainRef, _} = monitor_lookup(PartitionId, Pid),
             {error, {already_in_use, partisan_remote_ref:from_term(OtherPid)}}
     end;
-
 monitor(PartitionId, GrainRef, Pid, relaxed) when is_pid(Pid) ->
     MonitorTab = ?MONITOR_TAB(PartitionId),
     Mref = erlang:monitor(process, Pid),
@@ -1203,10 +1143,12 @@ deactivate_grain(GrainKey, ProcRef) ->
             %% This is an inconsistency, we need to cleanup.
             %% We ask the peer to do it, via a private cast (peer can be us)
             case GrainKey of
-                {Id, Mod} -> 
+                {Id, Mod} ->
                     GrainRef = #{id => Id, implementing_module => Mod},
                     PartitionPid = erleans_pm:select_partition(GrainRef),
-                    {registered_name, PartitionName} = erlang:process_info(PartitionPid, registered_name),
+                    {registered_name, PartitionName} = erlang:process_info(
+                        PartitionPid, registered_name
+                    ),
                     partisan_gen_server:cast(
                         {PartitionName, partisan_remote_ref:node(ProcRef)},
                         {force_unregister_name, GrainKey, ProcRef}
@@ -1239,16 +1181,12 @@ whereis_stateless(GrainRef) ->
 
 pick([], _) ->
     undefined;
-
 pick(L, []) ->
     pick(L, [unsafe]);
-
 pick([H], [unsafe]) ->
     H;
-
 pick([H | _], [unsafe]) ->
     H;
-
 pick(List, [safe]) ->
     pick_alive(List).
 
@@ -1262,17 +1200,14 @@ pick_alive([H | T]) ->
         error:_ ->
             pick_alive(T)
     end;
-
 pick_alive([]) ->
     undefined.
-
 
 %% @private
 %% Returns a new list where all the process references are know to be
 %% reachable. If the remote check fails, it returns false.
 filter_alive(undefined) ->
     [];
-
 filter_alive(ProcRefs) when is_list(ProcRefs) ->
     lists:filter(
         fun(ProcRef) ->
@@ -1317,10 +1252,8 @@ unregister_local(#state{partition_id = PartitionId} = State0, Pid) when is_pid(P
     GrainRef = ets:lookup_element(MonitorTab, Pid, 2),
     {ok, State} = do_unregister_name(State0, GrainRef, Pid),
     unregister_local(State, ets:next(MonitorTab, Pid));
-
 unregister_local(_, '$end_of_table') ->
     ok.
-
 
 %% -------------------------------------------------------------------------------
 %% @private
@@ -1351,15 +1284,9 @@ select_partition_for_gossip(Gossip) ->
             erleans_pm:select_partition(GrainRef)
     end.
 
-
-
-
-
 %% =============================================================================
 %% TEST
 %% =============================================================================
-
-
 
 -ifdef(TEST).
 

@@ -15,31 +15,35 @@
 -include("test_utils.hrl").
 
 all() ->
-    [{group, deactivate_after_2},
-     {group, deactivate_after_30},
-     {group, deactivate_after_60},
-     {group, deactivate_after_50000}].
+    [
+        {group, deactivate_after_2},
+        {group, deactivate_after_30},
+        {group, deactivate_after_60},
+        {group, deactivate_after_50000}
+    ].
 
 groups() ->
-    [{deactivate_after_2, [], [
-        manual_start_stop,
-        ephemeral_state,
-        no_provider_grain,
-        exit_notfound,
-        deactivate_request
-    ]},
-     {deactivate_after_60, [], [bad_etag_save]},
-     {deactivate_after_30, [], [request_types]},
-     {deactivate_after_50000, [], [
-         local_activations,
-         request_during_save_sees_saved_state,
-         failed_save_unregisters_grain,
-         calls_racing_deactivation,
-         call_retried_if_grain_is_gone,
-         call_not_retried_if_grain_crashes,
-         message_not_formatted_unless_recording,
-         recorded_message_is_limited
-     ]}].
+    [
+        {deactivate_after_2, [], [
+            manual_start_stop,
+            ephemeral_state,
+            no_provider_grain,
+            exit_notfound,
+            deactivate_request
+        ]},
+        {deactivate_after_60, [], [bad_etag_save]},
+        {deactivate_after_30, [], [request_types]},
+        {deactivate_after_50000, [], [
+            local_activations,
+            request_during_save_sees_saved_state,
+            failed_save_unregisters_grain,
+            calls_racing_deactivation,
+            call_retried_if_grain_is_gone,
+            call_not_retried_if_grain_crashes,
+            message_not_formatted_unless_recording,
+            recorded_message_is_limited
+        ]}
+    ].
 
 init_per_suite(Config) ->
     Config.
@@ -115,14 +119,12 @@ recorded_message_is_limited(_Config) ->
     [?assert(is_binary(V) andalso byte_size(V) < 1200) || V <- Values].
 
 manual_start_stop(_Config) ->
-
     Grain1 = erleans:get_grain(test_grain, <<"manual-start-stop-grain1">>),
     Grain2 = erleans:get_grain(test_grain, <<"manual-start-stop-grain2">>),
     timer:sleep(5000),
 
     ?assertEqual({ok, 1}, test_grain:activated_counter(Grain1)),
     ?assertEqual({ok, 1}, test_grain:activated_counter(Grain2)),
-
 
     %% with a leasetime of 2 seconds it should be gone now, but we sleep
     %% just in case
@@ -141,14 +143,19 @@ manual_start_stop(_Config) ->
 
 bad_etag_save(_Config) ->
     application:set_env(erleans, deactivate_after, 60),
-    Grain = #{provider := {ProviderModule, ProviderName}} = erleans:get_grain(test_grain, <<"bad-etag-save-grain">>),
+    Grain =
+        #{provider := {ProviderModule, ProviderName}} = erleans:get_grain(
+            test_grain, <<"bad-etag-save-grain">>
+        ),
 
     ?assertEqual({ok, 1}, test_grain:activated_counter(Grain)),
 
     OldETag = erlang:phash2(#{activated_counter => 1, deactivated_counter => 0, call_counter => 0}),
     NewState = #{activated_counter => 2, deactivated_counter => 0, call_counter => 0},
     NewETag = erlang:phash2(NewState),
-    ok = ProviderModule:update(test_grain, ProviderName, <<"bad-etag-save-grain">>, NewState, OldETag, NewETag),
+    ok = ProviderModule:update(
+        test_grain, ProviderName, <<"bad-etag-save-grain">>, NewState, OldETag, NewETag
+    ),
 
     %% Now a save call should crash the grain
     ?assertMatch({exit, saved_etag_changed}, test_grain:save(Grain)),
@@ -197,45 +204,55 @@ request_types(_Config) ->
 
     ?assertEqual({ok, partisan:node()}, test_grain:node(Grain)),
 
-    GrainPid = (fun Loop(0) ->
-                        error(waaah);
-                    Loop(N) ->
-                        case erleans_pm:whereis_name(Grain) of
-                            Term ->
-                                case partisan_remote_ref:is_pid(Term) of
-                                    true ->
-                                        Term;
-                                    false ->
-                                        timer:sleep(1),
-                                        Loop(N - 1)
-                                end
-                        end
-                end)(200),
+    GrainPid = (fun
+        Loop(0) ->
+            error(waaah);
+        Loop(N) ->
+            case erleans_pm:whereis_name(Grain) of
+                Term ->
+                    case partisan_remote_ref:is_pid(Term) of
+                        true ->
+                            Term;
+                        false ->
+                            timer:sleep(1),
+                            Loop(N - 1)
+                    end
+            end
+    end)(
+        200
+    ),
 
     %% spawn a requestor which will keep the grain alive
-    spawn(fun () ->
-                  [begin
-                       timer:sleep(12),
-                       {ok, _Ct} = test_grain:activated_counter(Grain)
-                   end || _ <- lists:seq(1,4)]  % ~48 ms
-          end),
+    spawn(fun() ->
+        [
+            begin
+                timer:sleep(12),
+                {ok, _Ct} = test_grain:activated_counter(Grain)
+                % ~48 ms
+            end
+         || _ <- lists:seq(1, 4)
+        ]
+    end),
     timer:sleep(40),
 
     %% make sure we still have the same grain
-    GrainPid2 = (fun Loop(0) ->
-                        error(waaah);
-                    Loop(N) ->
-                        case erleans_pm:whereis_name(Grain) of
-                            Term ->
-                                case partisan_remote_ref:is_pid(Term) of
-                                    true ->
-                                        Term;
-                                    false ->
-                                        timer:sleep(1),
-                                        Loop(N - 1)
-                                end
-                        end
-                end)(50),
+    GrainPid2 = (fun
+        Loop(0) ->
+            error(waaah);
+        Loop(N) ->
+            case erleans_pm:whereis_name(Grain) of
+                Term ->
+                    case partisan_remote_ref:is_pid(Term) of
+                        true ->
+                            Term;
+                        false ->
+                            timer:sleep(1),
+                            Loop(N - 1)
+                    end
+            end
+    end)(
+        50
+    ),
 
     ?assertEqual(GrainPid, GrainPid2),
     ?assert(partisan:is_process_alive(GrainPid)),
@@ -244,13 +261,17 @@ request_types(_Config) ->
     timer:sleep(20),
 
     _Pinger =
-        spawn(fun () ->
-                      put(req_type, leave_timer),
-                      [begin
-                           timer:sleep(6),
-                           _Ct = (catch test_grain:activated_counter(GrainPid))
-                       end || _ <- lists:seq(1,10)]  % ~60 ms
-              end),
+        spawn(fun() ->
+            put(req_type, leave_timer),
+            [
+                begin
+                    timer:sleep(6),
+                    _Ct = (catch test_grain:activated_counter(GrainPid))
+                    % ~60 ms
+                end
+             || _ <- lists:seq(1, 10)
+            ]
+        end),
     timer:sleep(60),
 
     %% this should have died at some point because of a badmatch after the lease expires
@@ -285,11 +306,18 @@ request_during_save_sees_saved_state(_Config) ->
     end),
     try
         ok = erleans_grain:deactivate(GrainRef),
-        Saving = receive {saving, Pid} -> Pid after 5000 -> ct:fail(not_saving) end,
+        Saving =
+            receive
+                {saving, Pid} -> Pid
+            after 5000 -> ct:fail(not_saving)
+            end,
 
         spawn_link(fun() -> Self ! {reply, test_grain:deactivated_counter(GrainRef)} end),
         %% No reply can be correct before the save has finished
-        receive {reply, Early} -> ct:fail({replied_before_save, Early}) after 300 -> ok end,
+        receive
+            {reply, Early} -> ct:fail({replied_before_save, Early})
+        after 300 -> ok
+        end,
 
         Saving ! continue,
         receive
@@ -329,7 +357,13 @@ calls_racing_deactivation(_Config) ->
         end,
         lists:seq(1, Count)
     ),
-    Results = [receive {result, R} -> R after 10000 -> timeout end || _ <- lists:seq(1, Count)],
+    Results = [
+        receive
+            {result, R} -> R
+        after 10000 -> timeout
+        end
+     || _ <- lists:seq(1, Count)
+    ],
     ?assertEqual([], [R || R <- Results, R =/= {ok, partisan:node()}]).
 
 catch_exit(Fun) ->
@@ -375,28 +409,30 @@ local_activations(_Config) ->
     Grain1 = erleans:get_grain(test_grain, <<"local-activations-grain1">>),
 
     Self = self(),
-    lists:foreach(fun(_) ->
-        erlang:spawn_link(
-            fun() ->
-                {ok, N} = test_grain:call_counter(Grain1),
-                Self ! N
-            end
-        )
+    lists:foreach(
+        fun(_) ->
+            erlang:spawn_link(
+                fun() ->
+                    {ok, N} = test_grain:call_counter(Grain1),
+                    Self ! N
+                end
+            )
         end,
-        lists:seq(1,10)
+        lists:seq(1, 10)
     ),
-    (fun F(10) ->
-             ok;
-         F(N) ->
+    (fun
+        F(10) ->
+            ok;
+        F(N) ->
             receive
                 X when X =:= N ->
-                    F(N+1)
-            after
-                5000 ->
-                    error(loop_timeout)
+                    F(N + 1)
+            after 5000 ->
+                error(loop_timeout)
             end
-     end)(0).
-
+    end)(
+        0
+    ).
 
 deactivate_request(_Config) ->
     GrainRef = erleans:get_grain(test_grain, <<"deactivate_request_grain">>),
@@ -405,11 +441,9 @@ deactivate_request(_Config) ->
 
     PidRef = erleans_pm:whereis_name(GrainRef),
     Node = partisan:node(),
-    ?assertMatch([Node|_PidStr], PidRef),
+    ?assertMatch([Node | _PidStr], PidRef),
 
     ?assertMatch(ok, erleans_grain:deactivate(GrainRef)),
     timer:sleep(application:get_env(erleans, deactivate_after, 50000 * 2)),
     ?assertMatch(undefined, erleans_pm:whereis_name(GrainRef)),
     ?assertMatch({error, _}, erleans_grain:deactivate(GrainRef)).
-
-

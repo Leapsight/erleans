@@ -9,15 +9,19 @@
 
 -behaviour(erleans_grain).
 
--export([placement/0,
-         provider/0,
-         options/0,
-         anything/1]).
+-export([
+    placement/0,
+    provider/0,
+    options/0,
+    anything/1
+]).
 
--export([activate/2,
-         handle_call/3,
-         handle_cast/2,
-         deactivate/1]).
+-export([
+    activate/2,
+    handle_call/3,
+    handle_cast/2,
+    deactivate/1
+]).
 
 -include("erleans.hrl").
 

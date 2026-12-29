@@ -21,8 +21,10 @@
 
 -behaviour(application).
 
--export([start/2,
-         stop/1]).
+-export([
+    start/2,
+    stop/1
+]).
 
 -include_lib("kernel/include/logger.hrl").
 
@@ -42,14 +44,9 @@ stop(_State) ->
     erleans_cluster:leave(),
     ok.
 
-
-
-
 %% =============================================================================
 %% PRIVATE
 %% =============================================================================
-
-
 
 setup_partisan() ->
     Env0 = maps:from_list(application:get_all_env(partisan)),
@@ -64,4 +61,3 @@ setup_partisan() ->
     },
     Env1 = maps:merge(Env0, Overrides),
     application:set_env([{partisan, maps:to_list(Env1)}]).
-

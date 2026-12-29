@@ -56,19 +56,15 @@ partition for each grain based on its grain_key().
 
 %% TEST API
 -ifdef(TEST).
-    -export([add_/2]).
-    -export([remove_/2]).
-    -export([register_name_/2]).
-    -export([unregister_name_/2]).
+-export([add_/2]).
+-export([remove_/2]).
+-export([register_name_/2]).
+-export([unregister_name_/2]).
 -endif.
-
-
 
 %% =============================================================================
 %% API
 %% =============================================================================
-
-
 
 ?DOC("""
 Starts the registry supervisor which manages N partition processes.
@@ -77,7 +73,6 @@ Starts the registry supervisor which manages N partition processes.
 
 start_link() ->
     erleans_registry_sup:start_link().
-
 
 ?DOC("""
 Registers the calling process with the `grain_key()` derived from its
@@ -104,7 +99,6 @@ Routes the call to the appropriate partition based on consistent hashing.
 register_name() ->
     register_name(?TIMEOUT).
 
-
 -spec register_name(timeout()) ->
     ok
     | {error, badgrain}
@@ -120,7 +114,6 @@ register_name(_Timeout) ->
             erleans_registry_partition:register_name(PartitionPid, GrainRef)
     end.
 
-
 ?DOC("""
 Unregisters a grain from the appropriate partition.
 """).
@@ -135,7 +128,6 @@ unregister_name() ->
             erleans_registry_partition:unregister_name(PartitionPid, GrainRef)
     end.
 
-
 ?DOC("""
 Returns a process reference for `GrainRef` from the appropriate partition.
 """).
@@ -145,14 +137,12 @@ Returns a process reference for `GrainRef` from the appropriate partition.
 whereis_name(GrainRef) ->
     whereis_name(GrainRef, [safe]).
 
-
 -spec whereis_name(GrainRef :: erleans:grain_ref(), Opts :: [safe | unsafe]) ->
     partisan_remote_ref:p() | undefined.
 
 whereis_name(GrainRef, Opts) ->
     PartitionPid = select_partition(GrainRef),
     erleans_registry_partition:whereis_name(PartitionPid, GrainRef, Opts).
-
 
 ?DOC("""
 Lookups all registered grains under name `GrainRef` from the appropriate partition.
@@ -162,7 +152,6 @@ Lookups all registered grains under name `GrainRef` from the appropriate partiti
 lookup(GrainRef) ->
     PartitionPid = select_partition(GrainRef),
     erleans_registry_partition:lookup(PartitionPid, GrainRef).
-
 
 ?DOC("""
 Returns the `erleans:grain_ref` for a pid or process reference.
@@ -181,7 +170,6 @@ grain_ref(ProcRef) ->
         end
     end).
 
-
 ?DOC("""
 Returns the list of all registry entries from all partitions.
 """).
@@ -190,7 +178,6 @@ Returns the list of all registry entries from all partitions.
 to_list() ->
     to_list([safe]).
 
-
 -spec to_list([safe | unsafe]) -> [{grain_key(), partisan_remote_ref:p()}].
 
 to_list(Opts) ->
@@ -198,9 +185,8 @@ to_list(Opts) ->
     Workers = get_all_partition_pids(),
     lists:flatten([
         erleans_registry_partition:to_list(PartitionPid, Opts)
-        || PartitionPid <- Workers
+     || PartitionPid <- Workers
     ]).
-
 
 ?DOC("""
 Returns information from all partitions.
@@ -209,19 +195,16 @@ info() ->
     Workers = get_all_partition_pids(),
     PartitionInfos = [
         erleans_registry_partition:info(PartitionPid)
-        || PartitionPid <- Workers
+     || PartitionPid <- Workers
     ],
     #{
         num_partitions => length(Workers),
         partitions => PartitionInfos
     }.
 
-
 %% =============================================================================
 %% PARTITION SELECTION
 %% =============================================================================
-
-
 
 ?DOC("""
 Selects the appropriate partition for a given GrainRef using gproc_pool.
@@ -237,13 +220,9 @@ select_partition(GrainRef) ->
             Pid
     end.
 
-
-
 %% =============================================================================
 %% PRIVATE
 %% =============================================================================
-
-
 
 ?DOC("""
 Extracts the grain key from a grain reference for consistent hashing.
@@ -253,8 +232,7 @@ Extracts the grain key from a grain reference for consistent hashing.
 grain_key(#{id := Id, implementing_module := Mod}) ->
     {Id, Mod}.
 
-
-%% @private  
+%% @private
 -spec get_all_partition_pids() -> [pid()].
 
 get_all_partition_pids() ->
@@ -265,7 +243,6 @@ get_all_partition_pids() ->
             [Pid || {_, Pid} <- Workers]
     end.
 
-
 %% @private
 -spec try_all_partitions(fun((pid()) -> continue | {found, term()} | {error, term()})) ->
     {ok, term()} | {error, not_found}.
@@ -274,11 +251,9 @@ try_all_partitions(Fun) ->
     Workers = get_all_partition_pids(),
     try_partitions(Fun, Workers).
 
-
 %% @private
 try_partitions(_Fun, []) ->
     {error, not_found};
-
 try_partitions(Fun, [PartitionPid | Rest]) ->
     try
         case Fun(PartitionPid) of
@@ -294,13 +269,9 @@ try_partitions(Fun, [PartitionPid | Rest]) ->
             try_partitions(Fun, Rest)
     end.
 
-
-
 %% =============================================================================
 %% TEST
 %% =============================================================================
-
-
 
 -ifdef(TEST).
 

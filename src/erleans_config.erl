@@ -22,21 +22,27 @@
 
 -behaviour(partisan_gen_server).
 
--export([start_link/1,
-         get/1,
-         get/2,
-         set/2]).
+-export([
+    start_link/1,
+    get/1,
+    get/2,
+    set/2
+]).
 
--export([init/1,
-         handle_call/3,
-         handle_cast/2]).
+-export([
+    init/1,
+    handle_call/3,
+    handle_cast/2
+]).
 
 -include_lib("kernel/include/logger.hrl").
 
 -define(TABLE, ?MODULE).
 
--record(state, {config :: list(),
-                tid :: ets:tid()}).
+-record(state, {
+    config :: list(),
+    tid :: ets:tid()
+}).
 
 start_link(Config) ->
     partisan_gen_server:start_link({local, ?MODULE}, ?MODULE, Config, []).
@@ -60,8 +66,10 @@ set(Key, Value) ->
 init(Config) ->
     Tid = ets:new(?TABLE, [protected, named_table, set, {read_concurrency, true}]),
     setup_config(Config),
-    {ok, #state{config=Config,
-                tid=Tid}}.
+    {ok, #state{
+        config = Config,
+        tid = Tid
+    }}.
 
 handle_call({set, Key, Value}, _From, State) ->
     ets:insert(?TABLE, {Key, Value}),
@@ -74,4 +82,3 @@ handle_cast(_Msg, State) ->
 
 setup_config(Config) ->
     [ets:insert(?TABLE, {Key, Value}) || {Key, Value} <- Config].
-

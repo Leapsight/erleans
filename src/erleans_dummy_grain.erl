@@ -9,21 +9,24 @@
 
 -behaviour(erleans_grain).
 
--export([placement/0,
-         provider/0,
-         save/1,
-         node/1,
-         options/0,
-         deactivated_counter/1,
-         activated_counter/1,
-         call_counter/1]).
+-export([
+    placement/0,
+    provider/0,
+    save/1,
+    node/1,
+    options/0,
+    deactivated_counter/1,
+    activated_counter/1,
+    call_counter/1
+]).
 
--export([state/1,
-         activate/2,
-         handle_call/3,
-         handle_cast/2,
-         deactivate/1]).
-
+-export([
+    state/1,
+    activate/2,
+    handle_call/3,
+    handle_cast/2,
+    deactivate/1
+]).
 
 -export([is_location_right/1]).
 
@@ -39,7 +42,6 @@ provider() ->
 
 options() ->
     #{channel => undefined}.
-
 
 is_location_right(Ref) ->
     Result = partisan:node(Ref) == 'node1@127.0.0.1',
@@ -62,35 +64,49 @@ node(Ref) ->
     erleans_grain:call(Ref, node).
 
 state(_) ->
-    #{activated_counter => 0,
-      deactivated_counter => 0,
-      call_counter => 0}.
+    #{
+        activated_counter => 0,
+        deactivated_counter => 0,
+        call_counter => 0
+    }.
 
-activate(_, State=#{activated_counter := Counter}) ->
-    {ok, State#{activated_counter => Counter+1}, #{}}.
+activate(_, State = #{activated_counter := Counter}) ->
+    {ok, State#{activated_counter => Counter + 1}, #{}}.
 
-handle_call(call_counter, From, State=#{call_counter := CallCounter}) ->
-    {ok, State#{call_counter => CallCounter+1}, [{reply, From, {ok, CallCounter}}]};
-handle_call(node, From, State=#{call_counter := CallCounter}) ->
-    {ok, State#{call_counter => CallCounter+1}, [{reply, From, {ok, partisan:node()}}]};
-handle_call(deactivated_counter, From, State=#{deactivated_counter := Counter,
-                                               call_counter := CallCounter}) ->
-    {ok, State#{call_counter => CallCounter+1}, [{reply, From, {ok, Counter}}]};
-handle_call(deactivated_counter, From, State=#{call_counter := CallCounter}) ->
-    {ok, State#{call_counter => CallCounter+1}, [{reply, From, {ok, 0}}]};
-handle_call(activated_counter, From, State=#{activated_counter := Counter,
-                                             call_counter := CallCounter}) ->
-    {ok, State#{call_counter => CallCounter+1}, [{reply, From, {ok, Counter}}]};
-handle_call(activated_counter, From, State=#{call_counter := CallCounter}) ->
-    {ok, State#{call_counter => CallCounter+1}, [{reply, From, {ok, 0}}]};
-handle_call(save, From, State=#{call_counter := CallCounter}) ->
-    {ok, State#{call_counter => CallCounter+1}, [{reply, From, ok}, save_state]}.
+handle_call(call_counter, From, State = #{call_counter := CallCounter}) ->
+    {ok, State#{call_counter => CallCounter + 1}, [{reply, From, {ok, CallCounter}}]};
+handle_call(node, From, State = #{call_counter := CallCounter}) ->
+    {ok, State#{call_counter => CallCounter + 1}, [{reply, From, {ok, partisan:node()}}]};
+handle_call(
+    deactivated_counter,
+    From,
+    State = #{
+        deactivated_counter := Counter,
+        call_counter := CallCounter
+    }
+) ->
+    {ok, State#{call_counter => CallCounter + 1}, [{reply, From, {ok, Counter}}]};
+handle_call(deactivated_counter, From, State = #{call_counter := CallCounter}) ->
+    {ok, State#{call_counter => CallCounter + 1}, [{reply, From, {ok, 0}}]};
+handle_call(
+    activated_counter,
+    From,
+    State = #{
+        activated_counter := Counter,
+        call_counter := CallCounter
+    }
+) ->
+    {ok, State#{call_counter => CallCounter + 1}, [{reply, From, {ok, Counter}}]};
+handle_call(activated_counter, From, State = #{call_counter := CallCounter}) ->
+    {ok, State#{call_counter => CallCounter + 1}, [{reply, From, {ok, 0}}]};
+handle_call(save, From, State = #{call_counter := CallCounter}) ->
+    {ok, State#{call_counter => CallCounter + 1}, [{reply, From, ok}, save_state]}.
 
 handle_cast(_, State) ->
     {ok, State}.
 
-deactivate(State=#{deactivated_counter := D}) ->
-    {save_state, State#{deactivated_counter => D+1}}.
+deactivate(State = #{deactivated_counter := D}) ->
+    {save_state, State#{deactivated_counter => D + 1}}.
 
 %%%===================================================================
 %%% Internal functions

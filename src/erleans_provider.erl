@@ -25,32 +25,57 @@
 -callback all(Type :: module(), ProviderName :: atom()) -> {ok, [any()]} | {error, any()}.
 
 -callback read(Type :: module(), ProviderName :: atom(), Id :: term()) ->
-    {ok, State :: any(), ETag :: erleans:etag()} |
-    {error, any()}.
+    {ok, State :: any(), ETag :: erleans:etag()}
+    | {error, any()}.
 
 -callback read_by_hash(Type :: module(), ProviderName :: atom(), Hash :: integer()) ->
-    {ok,  [{GrainRef :: erleans:grain_ref(), Type :: module(), ETag :: erleans:etag(), State :: any()}]} |
-    {error, not_found}.
+    {ok, [
+        {GrainRef :: erleans:grain_ref(), Type :: module(), ETag :: erleans:etag(), State :: any()}
+    ]}
+    | {error, not_found}.
 
--callback insert(Type :: module(), ProviderName :: atom(), Id :: any(), State :: any(), ETag :: erleans:etag()) -> ok.
+-callback insert(
+    Type :: module(), ProviderName :: atom(), Id :: any(), State :: any(), ETag :: erleans:etag()
+) -> ok.
 
--callback insert(Type :: module(), ProviderName :: atom(), Id :: any(), Hash :: integer(),
-                 State :: any(), ETag :: erleans:etag()) -> ok.
+-callback insert(
+    Type :: module(),
+    ProviderName :: atom(),
+    Id :: any(),
+    Hash :: integer(),
+    State :: any(),
+    ETag :: erleans:etag()
+) -> ok.
 
--callback update(Type :: module(), ProviderName :: atom(), Id :: any(), State :: any(),
-                  ETag :: erleans:etag(), NewETag :: erleans:etag()) ->
-    ok |
-    {ok, NewState :: any()} |
-    {error, {bad_etag, erleans:etag(), erleans:etag()}} |
-    {error, any()}.
+-callback update(
+    Type :: module(),
+    ProviderName :: atom(),
+    Id :: any(),
+    State :: any(),
+    ETag :: erleans:etag(),
+    NewETag :: erleans:etag()
+) ->
+    ok
+    | {ok, NewState :: any()}
+    | {error, {bad_etag, erleans:etag(), erleans:etag()}}
+    | {error, any()}.
 
--callback update(Type :: module(), ProviderName :: atom(), Id :: any(), Hash :: integer(),
-                  State :: any(), ETag :: erleans:etag(), NewETag :: erleans:etag()) ->
-    ok |
-    {ok, NewState :: any()} |
-    {error, {bad_etag, erleans:etag(), erleans:etag()}} |
-    {error, any()}.
+-callback update(
+    Type :: module(),
+    ProviderName :: atom(),
+    Id :: any(),
+    Hash :: integer(),
+    State :: any(),
+    ETag :: erleans:etag(),
+    NewETag :: erleans:etag()
+) ->
+    ok
+    | {ok, NewState :: any()}
+    | {error, {bad_etag, erleans:etag(), erleans:etag()}}
+    | {error, any()}.
 
-start_link(Name, #{module := Module,
-                   args   := Args}) ->
+start_link(Name, #{
+    module := Module,
+    args := Args
+}) ->
     Module:start_link(Name, Args).

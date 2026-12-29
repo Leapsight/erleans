@@ -18,9 +18,11 @@
 
 -behaviour(partisan_gen_supervisor).
 
--export([start_link/0,
-         start_child/1,
-         start_child/2]).
+-export([
+    start_link/0,
+    start_child/1,
+    start_child/2
+]).
 
 -export([init/1]).
 
@@ -30,24 +32,30 @@
 start_link() ->
     partisan_gen_supervisor:start_link({local, ?MODULE}, ?MODULE, []).
 
--spec start_child(GrainRef :: erleans:grain_ref())
-                 -> {ok, pid() | undefined} | {error, partisan_gen_supervisor:startchild_err()}.
+-spec start_child(GrainRef :: erleans:grain_ref()) ->
+    {ok, pid() | undefined} | {error, partisan_gen_supervisor:startchild_err()}.
 start_child(GrainRef) ->
     ?LOG_DEBUG("local_grain=~p", [GrainRef]),
     partisan_gen_supervisor:start_child(?MODULE, [GrainRef]).
 
--spec start_child(Node :: node(), GrainRef :: erleans:grain_ref())
-                 -> {ok, pid() | undefined} | {error, partisan_gen_supervisor:startchild_err()}.
+-spec start_child(Node :: node(), GrainRef :: erleans:grain_ref()) ->
+    {ok, pid() | undefined} | {error, partisan_gen_supervisor:startchild_err()}.
 start_child(Node, GrainRef) ->
     ?LOG_DEBUG("node=~p grain=~p", [Node, GrainRef]),
     partisan_gen_supervisor:start_child({?MODULE, Node}, [GrainRef]).
 
 init([]) ->
-    SupFlags = #{strategy => simple_one_for_one,
-                 intensity => 5,
-                 period => 10},
-    ChildSpecs = [#{id => erleans_grain,
-                    start => {erleans_grain, start_link, []},
-                    restart => temporary,
-                    shutdown => infinity}],
+    SupFlags = #{
+        strategy => simple_one_for_one,
+        intensity => 5,
+        period => 10
+    },
+    ChildSpecs = [
+        #{
+            id => erleans_grain,
+            start => {erleans_grain, start_link, []},
+            restart => temporary,
+            shutdown => infinity
+        }
+    ],
     {ok, {SupFlags, ChildSpecs}}.

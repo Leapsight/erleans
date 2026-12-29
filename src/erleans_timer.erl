@@ -37,22 +37,23 @@
 
 -include("erleans_timer.hrl").
 
--export([start/3,
-         start/4,
-         cancel/0,
-         cancel/1,
-         recoverable_cancel/0,
-         check/0,
-         recover/0]).
+-export([
+    start/3,
+    start/4,
+    cancel/0,
+    cancel/1,
+    recoverable_cancel/0,
+    check/0,
+    recover/0
+]).
 
--record(timer,
-        {
-          grain :: pid(),
-          grain_ref :: map(),
-          callback :: function(),
-          args :: term(),
-          period :: pos_integer() | never
-        }).
+-record(timer, {
+    grain :: pid(),
+    grain_ref :: map(),
+    callback :: function(),
+    args :: term(),
+    period :: pos_integer() | never
+}).
 
 -opaque timer() :: #timer{}.
 -export_type([timer/0]).
@@ -67,11 +68,13 @@ start(Callback, Args, StartTime, Period) ->
         GrainRef ->
             GrainPid = self(),
             Timer =
-                #timer{grain = GrainPid,
-                       grain_ref = GrainRef,
-                       callback = Callback,
-                       args = Args,
-                       period = Period},
+                #timer{
+                    grain = GrainPid,
+                    grain_ref = GrainRef,
+                    callback = Callback,
+                    args = Args,
+                    period = Period
+                },
             Pid = start_timer(StartTime, Timer),
             case get(?key) of
                 undefined ->
@@ -87,10 +90,14 @@ cancel() ->
         undefined ->
             {error, no_timer_to_cancel};
         Map when is_map(Map) ->
-            maps:fold(fun(Pid, _V, Acc) ->
-                              Pid ! ?cancel,
-                              Acc
-                      end, beep, Map),
+            maps:fold(
+                fun(Pid, _V, Acc) ->
+                    Pid ! ?cancel,
+                    Acc
+                end,
+                beep,
+                Map
+            ),
             erlang:erase(?key),
             ok
     end.
@@ -115,10 +122,14 @@ recoverable_cancel() ->
         undefined ->
             {error, no_timer_to_cancel};
         Map when is_map(Map) ->
-            maps:fold(fun(Pid, _V, Acc) ->
-                              Pid ! ?cancel,
-                              Acc
-                      end, beep, Map),
+            maps:fold(
+                fun(Pid, _V, Acc) ->
+                    Pid ! ?cancel,
+                    Acc
+                end,
+                beep,
+                Map
+            ),
             erase(?key),
             put(?recovery, Map)
     end.
@@ -129,11 +140,16 @@ check() ->
             finished;
         Map when is_map(Map) ->
             AnythingAlive =
-                maps:fold(fun(_Pid, _V, true) ->
-                                  true;
-                             (Pid, _V, _) ->
-                                  is_process_alive(Pid)
-                          end, false, Map),
+                maps:fold(
+                    fun
+                        (_Pid, _V, true) ->
+                            true;
+                        (Pid, _V, _) ->
+                            is_process_alive(Pid)
+                    end,
+                    false,
+                    Map
+                ),
             case AnythingAlive of
                 false ->
                     finished;
@@ -147,24 +163,32 @@ recover() ->
         undefined ->
             ok;
         Map when is_map(Map) ->
-            NewMap = maps:fold(fun(_Pid, Timer, Acc) ->
-                                       NewPid = start_timer(Timer#timer.period, Timer),
-                                       Acc#{NewPid => Timer}
-                               end, #{}, Map),
+            NewMap = maps:fold(
+                fun(_Pid, Timer, Acc) ->
+                    NewPid = start_timer(Timer#timer.period, Timer),
+                    Acc#{NewPid => Timer}
+                end,
+                #{},
+                Map
+            ),
             erase(?recovery),
             put(?key, NewMap)
     end.
-
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%
 %%% internal functions %%%
 %%%%%%%%%%%%%%%%%%%%%%%%%%
 
-loop(FireTime, #timer{grain = Pid,
-                      grain_ref = GrainRef,
-                      callback = Callback,
-                      args = Args,
-                      period = Period} = Timer) ->
+loop(
+    FireTime,
+    #timer{
+        grain = Pid,
+        grain_ref = GrainRef,
+        callback = Callback,
+        args = Args,
+        period = Period
+    } = Timer
+) ->
     receive
         ?cancel ->
             unlink(Pid),
@@ -178,11 +202,16 @@ loop(FireTime, #timer{grain = Pid,
                             ok;
                         _ ->
                             NextFire = FireTime + Period,
-                            erlang:send_after(NextFire, self(), ?tick,
-                                              [{abs, true}]),
+                            erlang:send_after(
+                                NextFire,
+                                self(),
+                                ?tick,
+                                [{abs, true}]
+                            ),
                             loop(NextFire, Timer)
                     end
-            catch Class:Error ->
+            catch
+                Class:Error ->
                     Pid ! {erleans_timer_error, Class, Error},
                     unlink(Pid)
             end;
@@ -192,12 +221,16 @@ loop(FireTime, #timer{grain = Pid,
 
 start_timer(StartTime, Timer) ->
     spawn_link(fun() ->
-                   %% requests to a grain from a timer callback
-                   %% do not reset the activation expiry timer
-                   put(req_type, leave_timer),
-                   Now = erlang:monotonic_time(millisecond),
-                   FirstFire = Now + StartTime,
-                   erlang:send_after(FirstFire, self(), ?tick,
-                                     [{abs, true}]),
-                   loop(FirstFire, Timer)
-               end).
+        %% requests to a grain from a timer callback
+        %% do not reset the activation expiry timer
+        put(req_type, leave_timer),
+        Now = erlang:monotonic_time(millisecond),
+        FirstFire = Now + StartTime,
+        erlang:send_after(
+            FirstFire,
+            self(),
+            ?tick,
+            [{abs, true}]
+        ),
+        loop(FirstFire, Timer)
+    end).
