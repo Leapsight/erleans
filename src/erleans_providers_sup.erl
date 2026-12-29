@@ -19,7 +19,7 @@
 
 -module(erleans_providers_sup).
 
--behaviour(supervisor).
+-behaviour(partisan_gen_supervisor).
 
 -export([start_link/0]).
 
@@ -29,7 +29,7 @@
 
 -spec start_link() -> {ok, pid()}.
 start_link() ->
-    supervisor:start_link({local, ?SERVER}, ?MODULE, []).
+    partisan_gen_supervisor:start_link({local, ?SERVER}, ?MODULE, []).
 
 init([]) ->
     SupFlags = #{strategy => one_for_all,
@@ -39,7 +39,7 @@ init([]) ->
                     start => {erleans_provider_sup, start_link, []},
                     restart => permanent,
                     type => supervisor,
-                    shutdown => 5000},
+                    shutdown => infinity},
                   #{id => erleans_providers,
                     start => {erleans_providers, start_link, []},
                     restart => permanent,

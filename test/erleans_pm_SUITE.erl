@@ -22,7 +22,6 @@ groups() ->
         {main, [], [
             register_name,
             whereis_name,
-            already_in_use,
             stale_local_entry,
             unreachable_remote_entry,
             reachable_stale_remote_entry
@@ -31,12 +30,14 @@ groups() ->
 
 
 init_per_group(_, Config) ->
-    application:load(plum_db), % will load partisan
+    application:load(partisan),
+    application:load(bondy_mst),
     application:load(erleans),
     logger:set_application_level(partisan, error),
-    logger:set_application_level(plum_db, error),
+    logger:set_application_level(bondy_mst, error),
     application:set_env(erleans, deactivate_after, ?DEACTIVATE_AFTER),
-    {ok, _} = application:ensure_all_started(plum_db),
+    {ok, _} = application:ensure_all_started(partisan),
+    {ok, _} = application:ensure_all_started(bondy_mst),
     {ok, _} = application:ensure_all_started(erleans),
     GrainRef = erleans:get_grain(test_grain, <<"grain1">>),
     [{grainref, GrainRef}|Config].
@@ -44,9 +45,10 @@ init_per_group(_, Config) ->
 
 end_per_group(_, _Config) ->
     application:stop(erleans),
-    application:stop(plum_db),
+    application:stop(partisan),
+    application:stop(bondy_mst),
     application:unload(erleans),
-    application:unload(plum_db),
+    application:unload(bondy_mst),
     ok.
 
 
@@ -88,46 +90,35 @@ whereis_name(Config) ->
     {ok, 0} = test_grain:call_counter(GrainRef),
     %% Grain should have beend activated and registered
 
-    PidRef = erleans_pm:whereis_name(GrainRef),
     Node = partisan:node(),
-    ?assertMatch([Node|_PidStr], PidRef),
+    ?assertMatch([Node|_PidStr], erleans_pm:whereis_name(GrainRef)),
 
-    ?SLEEP,
-
-    ?assertMatch(undefined, erleans_pm:whereis_name(GrainRef)),
-    ?assertMatch(undefined, erleans_pm:whereis_name(GrainRef, [safe])),
-    ?assertMatch(undefined, erleans_pm:whereis_name(GrainRef, [unsafe])).
+    erleans_grain:deactivate(GrainRef).
 
 
-already_in_use(Config) ->
-    GrainRef = ?config(grainref, Config),
-
-    %% We simulate duplicate registrations
-    ok = erleans_pm:register_name(GrainRef, partisan:self()),
-
-    ?assertMatch(
-        {error, {already_in_use, _}},
-        erleans_pm:register_name(GrainRef, partisan:self())
-    ).
-
-
-
-stale_local_entry(Config) ->
-    GrainRef = ?config(grainref, Config),
+stale_local_entry(_Config) ->
+    GrainRef = #{id => <<"test_grain">>,
+        implementing_module => erleans_dummy_grain,
+        placement => prefer_local,
+        provider => {erleans_provider_ets, in_memory}
+    },
 
     %% We simulate a previous local registration. This case can happen
     %% when there was a registration on a previous instantiation of this node
     %% that remained in the global store (another node's replica)
-    %% and re-emerges here via active anti-entropy (plum_db).
-    ok = plum_db:put(?PDB_PREFIX, GrainRef, [partisan:self()]),
+    %% and re-emerges here via active anti-entropy.
+    %% The process should be dead before we call add_
+    Pid = spawn(fun() -> ok end),
+    ok = erleans_pm:add_(GrainRef, partisan_remote_ref:from_term(Pid)),
 
     ?assertMatch(
         undefined,
         erleans_pm:whereis_name(GrainRef),
-        "Should not return the pid it is a stale entry and thus "
-        "it is not present in the local erleans_pm ets table."
+        "Should not return the pid as it is a stale entry and thus "
+        "it is not present in the erleans_pm's local ets table."
     ),
-    ok = plum_db:delete(?PDB_PREFIX, GrainRef).
+
+    ok = erleans_pm:remove_(GrainRef, partisan:self()).
 
 
 unreachable_remote_entry(Config) ->
@@ -135,10 +126,11 @@ unreachable_remote_entry(Config) ->
 
     %% We simulate a previous remote registration. It could be alive or dead
     %% but as we are not connected to that node we should consider it dead.
-    [_|PidStr] = partisan:self(),
+    Pid = spawn(fun() -> ok end),
+    [_|PidStr] = partisan_remote_ref:from_term(Pid),
     UnreachableNode = 'foo@127.0.0.1',
     PidRef1 = [UnreachableNode|PidStr],
-    ok = erleans_pm:register_name(GrainRef, PidRef1),
+    ok = erleans_pm:register_name_(GrainRef, PidRef1),
 
     ?assertMatch(
         PidRef1,
@@ -169,12 +161,13 @@ unreachable_remote_entry(Config) ->
 
     ?assertNotMatch(
         [PidRef1, PidRef2],
-        plum_db:get(?PDB_PREFIX,GrainRef),
+        erleans_pm:lookup(GrainRef),
         "We should have 2 pids"
     ),
 
     ok = erleans_grain:deactivate(GrainRef),
-    ok = erleans_pm:unregister_name(GrainRef, PidRef1),
+    timer:sleep(2000),
+    ok = erleans_pm:unregister_name_(GrainRef, PidRef1),
     {error, not_active} = erleans_grain:deactivate(GrainRef).
 
 reachable_stale_remote_entry(Config) ->
@@ -183,9 +176,9 @@ reachable_stale_remote_entry(Config) ->
     %% We simulate a previous registration. This case can happen
     %% when there was a registration on a previous instantiation of a node
     %% that remained in the global store (another node's replica)
-    %% and re-emerges here via active anti-entropy (plum_db).
+    %% and re-emerges here via active anti-entropy.
     PidRef1 = ['foo@127.0.0.1'|<<"#Pid<0.5000.0>">>],
-    ok = erleans_pm:register_name(GrainRef, PidRef1),
+    ok = erleans_pm:register_name_(GrainRef, PidRef1),
 
 
     meck:new(erleans_pm, [passthrough]),

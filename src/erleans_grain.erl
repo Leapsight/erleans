@@ -242,7 +242,7 @@ do_for_ref(GrainRef, Fun) ->
     try
         case erleans_pm:whereis_name(GrainRef) of
             undefined ->
-                ?LOG_INFO("start=~p", [GrainRef]),
+                ?LOG_DEBUG("start=~p", [GrainRef]),
                 case activate_grain(GrainRef) of
                     {ok, undefined} ->
                         %% the only way the Pid could be `undefined`
@@ -285,10 +285,13 @@ activate_grain(GrainRef=#{placement := Placement}) ->
 
 
 -spec is_location_right(
-    erlans:grain_ref(), ProcessRef :: partisan_remote_ref:p()) ->
+    erlans:grain_ref() | module(), ProcessRef :: partisan_remote_ref:p()) ->
     boolean().
 
 is_location_right(#{implementing_module := Mod}, ProcessRef) ->
+    is_location_right(Mod, ProcessRef);
+
+is_location_right(Mod, ProcessRef) ->
     erleans_utils:fun_or_default(Mod, is_location_right, 1, [ProcessRef], true).
 
 
@@ -724,7 +727,7 @@ maybe_crash(_) ->
 set_partisan_channel(Mod) ->
     case erleans_utils:fun_or_default(Mod, options, #{}) of
         #{channel := Channel} ->
-            partisan_gen:set_opts([channel, Channel]);
+            partisan_gen:set_opts([{channel, Channel}]);
         _ ->
             ok
     end.
