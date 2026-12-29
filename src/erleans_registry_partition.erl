@@ -475,7 +475,7 @@ sync(Peer, Opts) ->
     Workers = erleans_pm:get_all_partition_pids(),
     [partisan_gen_server:cast(Pid, {crdt_trigger, Peer, Opts}) || Pid <- Workers],
     ok.
-    
+
     % Results = [partisan_gen_server:call(Pid, {crdt_trigger, Peer, Opts}) || Pid <- Workers],
     % %% Return ok if any partition succeeded, otherwise return the first error
     % case lists:any(fun(Result) -> Result =:= ok end, Results) of
@@ -741,9 +741,9 @@ handle_call({crdt_merge, Gossip}, _From, State) ->
     Reply = Root =/= Root0,
     {reply, Reply, State#state{crdt = CRDT}};
 
-handle_call({crdt_trigger, Peer, _Opts}, _From, State) ->
-    Reply = bondy_mst_crdt:trigger(State#state.crdt, Peer),
-    {reply, Reply, State};
+% handle_call({crdt_trigger, Peer, _Opts}, _From, State) ->
+%     Reply = bondy_mst_crdt:trigger(State#state.crdt, Peer),
+%     {reply, Reply, State};
 
 handle_call(info, _From, #state{partition_id = PartitionId, crdt = CRDT} = State) ->
     MonitorTab = ?MONITOR_TAB(PartitionId),
@@ -802,6 +802,7 @@ handle_cast({crdt_on_merge, _Peer}, #state{initial_sync = true} = State) ->
     {noreply, State};
 
 handle_cast({crdt_message, Msg}, State) ->
+    logger:debug("Partition ~p: Received CRDT message from peer", [State#state.partition_id]),
     CRDT = bondy_mst_crdt:handle(State#state.crdt, Msg),
     {noreply, State#state{crdt = CRDT}};
 
@@ -814,6 +815,38 @@ handle_cast({force_unregister_name, GrainKey, ProcRef}, State0) ->
         false ->
             {noreply, State0}
     end;
+
+handle_cast({crdt_trigger, Peer, _Opts}, State) ->
+    Crdt = State#state.crdt,
+    PartitionId = State#state.partition_id,
+
+    %% Spawn off-heap to avoid blocking the registry partition
+    spawn(fun() ->
+        try
+            ?LOG_DEBUG(#{
+                message => "Starting async sync",
+                partition => PartitionId,
+                peer => Peer
+            }),
+            bondy_mst_crdt:trigger(Crdt, Peer),
+            ?LOG_DEBUG(#{
+                message => "Finished async sync",
+                partition => PartitionId,
+                peer => Peer
+            })
+        catch
+            Class:Reason:Stack ->
+                ?LOG_ERROR(#{
+                    message => "Async sync failed",
+                    partition => PartitionId,
+                    peer => Peer,
+                    class => Class,
+                    reason => Reason,
+                    stack => Stack
+                })
+        end
+    end),
+    {noreply, State};
 
 handle_cast(_Request, State) ->
     {noreply, State}.
@@ -886,8 +919,8 @@ do_gc(State, Epoch) ->
 do_lookup(#state{partition_id = PartitionId, crdt = CRDT}, #{id := _} = GrainRef) ->
     do_lookup(#state{partition_id = PartitionId, crdt = CRDT}, grain_key(GrainRef));
 
-do_lookup(#state{partition_id = PartitionId}, {_, _} = GrainKey) ->
-    Tree = ?TREE(PartitionId),
+do_lookup(#state{crdt = CRDT}, {_, _} = GrainKey) ->
+    Tree = bondy_mst_crdt:tree(CRDT),
     case bondy_mst:get(Tree, GrainKey) of
         undefined ->
             [];
