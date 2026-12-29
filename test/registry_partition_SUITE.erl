@@ -24,7 +24,9 @@ all() ->
         partition_isolation,
         router_aggregation,
         grain_ref_lookup,
-        partition_info
+        partition_info,
+        gc_enabled_by_default,
+        gc_reclaims_memory_and_keeps_live_grains
     ].
 
 init_per_suite(Config) ->
@@ -37,10 +39,20 @@ end_per_suite(_Config) ->
     application:unload(erleans),
     ok.
 
+init_per_testcase(gc_reclaims_memory_and_keeps_live_grains, Config) ->
+    {ok, Default} = application:get_env(erleans, crdt_gc_interval),
+    ok = application:set_env(erleans, crdt_gc_interval, 100),
+    {ok, _} = application:ensure_all_started(erleans),
+    [{crdt_gc_interval, Default} | Config];
+
 init_per_testcase(_TestCase, Config) ->
     %% Start erleans fresh for each test
     {ok, _} = application:ensure_all_started(erleans),
     Config.
+
+end_per_testcase(gc_reclaims_memory_and_keeps_live_grains, Config) ->
+    application:stop(erleans),
+    application:set_env(erleans, crdt_gc_interval, ?config(crdt_gc_interval, Config));
 
 end_per_testcase(_TestCase, _Config) ->
     application:stop(erleans),
@@ -49,6 +61,40 @@ end_per_testcase(_TestCase, _Config) ->
 %%====================================================================
 %% Test Cases
 %%====================================================================
+
+%% Without a default the registry keeps every page it has ever replaced
+gc_enabled_by_default(_Config) ->
+    Interval = erleans_config:get(crdt_gc_interval),
+    ?assert(is_integer(Interval) andalso Interval > 0).
+
+%% Single node only: does not cover GC during a merge with a peer.
+gc_reclaims_memory_and_keeps_live_grains(_Config) ->
+    Live = [erleans:get_grain(test_grain, {live, N}) || N <- lists:seq(1, 50)],
+    [{ok, _} = test_grain:node(G) || G <- Live],
+    Before = registry_rows(),
+
+    %% Every activation and deactivation replaces pages shared with live grains
+    Churned = [erleans:get_grain(test_grain, {churned, N}) || N <- lists:seq(1, 20)],
+    [activate_and_kill(G) || _ <- lists:seq(1, 20), G <- Churned],
+
+    %% The churned keys remain as tombstones, hence more rows than before
+    ?until_match(true, registry_rows() =< Before + 2 * length(Churned), 5),
+    [?assertMatch([_], erleans_pm:lookup(G)) || G <- Live],
+    [?assertEqual([], erleans_pm:lookup(G)) || G <- Churned].
+
+activate_and_kill(GrainRef) ->
+    {ok, _} = test_grain:node(GrainRef),
+    [ProcRef] = erleans_pm:lookup(GrainRef),
+    exit(partisan_remote_ref:to_pid(ProcRef), kill),
+    ?until_match([], erleans_pm:lookup(GrainRef), 5).
+
+%% Rows in all the ets tables owned by the registry partitions
+registry_rows() ->
+    Pids = erleans_pm:get_all_partition_pids(),
+    lists:sum([
+        ets:info(Tab, size)
+     || Tab <- ets:all(), lists:member(ets:info(Tab, owner), Pids)
+    ]).
 
 partition_consistency(_Config) ->
     ct:log("Testing that the same grain always goes to the same partition"),

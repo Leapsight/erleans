@@ -19,9 +19,10 @@
 
 all() ->
     [
+        %% Must be first: it needs the nodes not to have joined yet
+        deduplication,
         manual_start_stop,
-        activate_callback,
-        deduplication
+        activate_callback
     ].
 
 init_per_suite(Config) ->
@@ -41,17 +42,17 @@ init_per_suite(Config) ->
     {ok, _} = application:ensure_all_started(partisan),
     {ok, _} = application:ensure_all_started(bondy_mst),
     {ok, _} = application:ensure_all_started(erleans),
-    start_nodes(),
-    Config.
+    Peers = start_nodes(),
+    [{peers, Peers} | Config].
 
-end_per_suite(_Config) ->
+end_per_suite(Config) ->
     application:stop(erleans),
     application:stop(partisan),
     application:stop(bondy_mst),
     application:unload(erleans),
     application:unload(bondy_mst),
 
-    {ok, _} = erpc:call(?NODE_A, init, stop, []),
+    _ = [ok = peer:stop(Peer) || Peer <- ?config(peers, Config)],
 
     ok.
 
@@ -74,8 +75,9 @@ manual_start_stop(_Config) ->
         rpc:call(?NODE_A, test_grain, activated_counter, [Grain2])
     ),
 
-    %% ensure we've waited a broadcast interval
-    timer:sleep(500),
+    %% The registrations must reach the other node without an explicit sync
+    ?until_match([_], erleans_pm:lookup(Grain2), 5),
+    ?until_match([_], rpc:call(?NODE_A, erleans_pm, lookup, [Grain1]), 5),
 
     ProcRef1 = erleans_pm:whereis_name(Grain1),
     ProcRef2 = erleans_pm:whereis_name(Grain2),
@@ -107,73 +109,32 @@ activate_callback(_Config) ->
     ),
     Grain3 = erleans:get_grain(test_grain, <<"grain3">>),
     Expected = activate_callback_placement(Grain3),
-    ?assertEqual({ok, Expected}, test_grain:node(Grain3)).
+    ?assertEqual({ok, Expected}, test_grain:node(Grain3)),
+    meck:unload(test_grain).
 
 deduplication(_Config) ->
-    GrainRef = erleans:get_grain(test_grain, <<"grain1">>),
+    GrainRef = erleans:get_grain(test_grain, <<"duplicated">>),
 
-    %% We create duplicate
-    ?assertEqual(
-        {ok, 1},
-        test_grain:activated_counter(GrainRef)
-    ),
-    ?assertEqual(
-        {ok, 1},
-        rpc:call(?NODE_A, test_grain, activated_counter, [GrainRef])
-    ),
+    %% Each node activates its own copy, as they are not connected
+    ?assertEqual({ok, ?NODE_CT}, test_grain:node(GrainRef)),
+    ?assertEqual({ok, ?NODE_A}, rpc:call(?NODE_A, test_grain, node, [GrainRef])),
 
-    [_LocalProcRef] = erleans_pm:lookup(GrainRef),
+    [LocalProcRef] = erleans_pm:lookup(GrainRef),
     [RemoteProcRef] = rpc:call(?NODE_A, erleans_pm, lookup, [GrainRef]),
+    ?assertNotEqual(LocalProcRef, RemoteProcRef),
 
-    %% We override NODE_CT's functions so that we define RemoteProcRef to be
-    %% in the right location but not LocalProcRef. This should depuplicate,
-    %% forcing LocalProcRef to be deactivated, during AAE sync.
-    meck:new(erleans_pm, [passthrough]),
+    %% The local copy is misplaced. The remote node keeps the default, `true'.
     meck:new(erleans_grain, [passthrough]),
+    meck:expect(erleans_grain, is_location_right, fun(_, _) -> false end),
 
-    meck:expect(
-        erleans_pm,
-        is_reachable,
-        fun
-            (P) when P == RemoteProcRef ->
-                true;
-            (P) ->
-                meck:passthrough(P)
-        end
-    ),
-
-    meck:expect(
-        erleans_grain,
-        is_location_right,
-        fun
-            (G, P) when G == GrainRef andalso P == RemoteProcRef ->
-                true;
-            (_, _) ->
-                %% The local ref
-                false
-        end
-    ),
-
-    %% We join the cluster and trigger an AAE sync
     ok = join_nodes(),
-    ok = erleans_pm:exchange(?NODE_A),
 
-    timer:sleep(3000),
-
-    %% LocalProcRef should be gone
-    ?assertEqual(
-        [RemoteProcRef],
-        erleans_pm:lookup(GrainRef)
-    ),
-    ?assertEqual(
-        [RemoteProcRef],
-        rpc:call(?NODE_A, erleans_pm, lookup, [GrainRef])
-    ),
-
-    meck:unload(erleans_pm),
-    meck:unload(erleans_grain),
-
-    ok.
+    try
+        ?until_match([RemoteProcRef], erleans_pm:lookup(GrainRef), 10),
+        ?until_match([RemoteProcRef], rpc:call(?NODE_A, erleans_pm, lookup, [GrainRef]), 10)
+    after
+        meck:unload(erleans_grain)
+    end.
 
 %% =============================================================================
 %% PRIVATE
@@ -187,60 +148,17 @@ start_nodes() ->
 
 start_nodes([], Acc) ->
     Acc;
-%% start_nodes([{Node, PeerPort} | T], Acc) ->
-%%     ct:log("Starting node ~p", [Node]),
-%%     CodePath = code:get_path(),
-%%     Paths = lists:flatten([["-pa ", Path, " "] || Path <- CodePath]),
-%%     ErlFlags = "-config ../../../../test/sys.config " ++ Paths,
-
-%%     {ok, HostNode} = ?CT_PEER(#{name => Node},[
-%%         {kill_if_fail, true},
-%%         {monitor_master, true},
-%%         {init_timeout, 3000},
-%%         {startup_timeout, 3000},
-%%         {startup_functions, [
-%%             {logger, set_handler_config, [default, config,
-%%                 #{file => "log/ct_console.log"}
-%%             ]},
-%%             {logger, set_handler_config, [default, formatter,
-%%              {logger_formatter, #{}}]},
-%%             {application, load, [partisan]},
-%%             {application, load, [bondy_mst]},
-%%             {application, load, [erleans]},
-%%             {application, set_env, [partisan, pid_encoding, false]},
-%%             {application, set_env, [partisan, remote_ref_as_uri, true]},
-%%             {application, set_env, [partisan, periodic_enabled, true]},
-%%             {application, set_env, [partisan, periodic_interval, 100]},
-%%             {application, set_env, [partisan, peer_port, PeerPort]},
-%%             {application, ensure_all_started, [partisan]},
-%%             {application, ensure_all_started, [bondy_mst]},
-%%             {application, ensure_all_started, [erleans]}
-%%         ]},
-%%         {erl_flags, ErlFlags}
-%%     ]),
-%%     timer:sleep(1000),
-
-%%     ct:pal("Node ~p [OK]", [HostNode]),
-%%     true = net_kernel:connect_node(?NODE_A),
-%%     start_nodes(T, [HostNode | Acc]).
-
 start_nodes([{Node, PeerPort} | T], Acc) ->
-    CodePath = code:get_path(),
-    Paths = "-pa " ++ lists:flatten([[Path, " "] || Path <- CodePath]),
+    %% `peer' passes each element as a single argument, without splitting it
+    Paths = lists:append([["-pa", filename:absname(Path)] || Path <- code:get_path()]),
     StartupFuns = [
-        {logger, set_handler_config, [
-            default,
-            config,
-            #{file => "log/ct_console.log"}
-        ]},
-        {logger, set_handler_config, [
-            default,
-            formatter,
-            {logger_formatter, #{}}
-        ]},
+        {logger, set_primary_config, [level, error]},
         {application, load, [partisan]},
         {application, load, [bondy_mst]},
         {application, load, [erleans]},
+        {application, set_env, [erleans, providers, erleans_env(providers)]},
+        {application, set_env, [erleans, default_provider, erleans_env(default_provider)]},
+        {application, set_env, [erleans, pm_partitions, erleans_env(pm_partitions)]},
         {application, set_env, [partisan, pid_encoding, false]},
         {application, set_env, [partisan, periodic_enabled, true]},
         {application, set_env, [partisan, periodic_interval, 100]},
@@ -255,22 +173,36 @@ start_nodes([{Node, PeerPort} | T], Acc) ->
 
     ct:log("Starting node ~p from node ~p paths ~p", [Node, node(), Paths]),
 
-    {ok, Pid, HostNode} = peer:start_link(#{
-        name => Node,
-        %% longnames => true,
-        args => [
-            "-config ../../../../test/sys.config",
-            Paths
-        ]
+    [Name, Host] = string:split(atom_to_list(Node), "@"),
+
+    %% Not linked: init_per_suite runs in a process that exits before the
+    %% test cases run. The peer still stops if the CT node goes down.
+    {ok, Pid, HostNode} = peer:start(#{
+        name => Name,
+        host => Host,
+        longnames => true,
+        %% Keeps the control link independent of the distribution
+        connection => standard_io,
+        args => Paths
     }),
 
     ct:pal("Node ~p [OK]", [HostNode]),
 
-    _ = [peer:call(Pid, M, F, A) || {M, F, A} <- StartupFuns],
+    _ = [startup_call(Pid, MFA) || MFA <- StartupFuns],
 
     timer:sleep(1000),
     true = net_kernel:connect_node(Node),
-    start_nodes(T, [HostNode | Acc]).
+    start_nodes(T, [Pid | Acc]).
+
+%% The peer uses the same erleans configuration as this node
+erleans_env(Key) ->
+    {ok, Value} = application:get_env(erleans, Key),
+    Value.
+
+startup_call(Pid, {application, ensure_all_started, [App]}) ->
+    {ok, _} = peer:call(Pid, application, ensure_all_started, [App], 30000);
+startup_call(Pid, {M, F, A}) ->
+    peer:call(Pid, M, F, A).
 
 join_nodes() ->
     rpc:call(?NODE_A, partisan_peer_service, join, [

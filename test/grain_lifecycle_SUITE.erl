@@ -30,7 +30,16 @@ groups() ->
     ]},
      {deactivate_after_60, [], [bad_etag_save]},
      {deactivate_after_30, [], [request_types]},
-     {deactivate_after_50000, [], [local_activations]}].
+     {deactivate_after_50000, [], [
+         local_activations,
+         request_during_save_sees_saved_state,
+         failed_save_unregisters_grain,
+         calls_racing_deactivation,
+         call_retried_if_grain_is_gone,
+         call_not_retried_if_grain_crashes,
+         message_not_formatted_unless_recording,
+         recorded_message_is_limited
+     ]}].
 
 init_per_suite(Config) ->
     Config.
@@ -67,11 +76,43 @@ end_per_group(_, _Config) ->
     application:unload(bondy_mst),
     ok.
 
+init_per_testcase(message_not_formatted_unless_recording, Config) ->
+    mock_span(false),
+    Config;
+init_per_testcase(recorded_message_is_limited, Config) ->
+    mock_span(true),
+    Config;
 init_per_testcase(_, Config) ->
     Config.
 
+end_per_testcase(TestCase, _Config) when
+    TestCase == message_not_formatted_unless_recording;
+    TestCase == recorded_message_is_limited
+->
+    meck:unload(ot_span);
 end_per_testcase(_, _Config) ->
     ok.
+
+mock_span(IsRecording) ->
+    meck:new(ot_span, [passthrough]),
+    meck:expect(ot_span, is_recording, fun(_, _) -> IsRecording end),
+    meck:expect(ot_span, set_attribute, fun(_, _, _, _) -> true end).
+
+%% Values set for the message attribute after a large cast is handled
+recorded_messages() ->
+    Grain = erleans:get_grain(test_grain, <<"traced">>),
+    ok = erleans_grain:cast(Grain, {large, lists:seq(1, 100000)}),
+    %% Handled after the cast
+    {ok, _} = test_grain:node(Grain),
+    [V || {_, {ot_span, set_attribute, [_, _, <<"grain_msg">>, V]}, _} <- meck:history(ot_span)].
+
+message_not_formatted_unless_recording(_Config) ->
+    ?assertEqual([], recorded_messages()).
+
+recorded_message_is_limited(_Config) ->
+    [Large | _] = Values = recorded_messages(),
+    ?assertMatch(<<"{large,", _/binary>>, Large),
+    [?assert(is_binary(V) andalso byte_size(V) < 1200) || V <- Values].
 
 manual_start_stop(_Config) ->
 
@@ -224,6 +265,107 @@ exit_notfound(_Config) ->
     %% from `erleans_grain`
     GrainRef = erleans:get_grain(notfound_grain, <<"notfound-grain-1">>),
     ?assertExit({noproc, notfound}, notfound_grain:anything(GrainRef)).
+
+%% Pauses a grain in its final save and requests it again. The new activation must
+%% load what the old one saved.
+request_during_save_sees_saved_state(_Config) ->
+    GrainRef = erleans:get_grain(test_grain, <<"saving">>),
+    ?assertEqual({ok, 0}, test_grain:deactivated_counter(GrainRef)),
+
+    Self = self(),
+    meck:new(erleans_provider_ets, [passthrough]),
+    meck:expect(erleans_provider_ets, update, fun(Type, Name, Id, State, ETag, NewETag) ->
+        Self ! {saving, self()},
+        receive
+            continue -> meck:passthrough([Type, Name, Id, State, ETag, NewETag])
+        after 10000 ->
+            %% Do not block the shutdown if the test case fails
+            {error, test_timeout}
+        end
+    end),
+    try
+        ok = erleans_grain:deactivate(GrainRef),
+        Saving = receive {saving, Pid} -> Pid after 5000 -> ct:fail(not_saving) end,
+
+        spawn_link(fun() -> Self ! {reply, test_grain:deactivated_counter(GrainRef)} end),
+        %% No reply can be correct before the save has finished
+        receive {reply, Early} -> ct:fail({replied_before_save, Early}) after 300 -> ok end,
+
+        Saving ! continue,
+        receive
+            {reply, Reply} -> ?assertEqual({ok, 1}, Reply)
+        after 5000 -> ct:fail(no_reply)
+        end
+    after
+        meck:unload(erleans_provider_ets)
+    end.
+
+%% The grain is still registered when the save fails
+failed_save_unregisters_grain(_Config) ->
+    GrainRef = erleans:get_grain(test_grain, <<"failed-save">>),
+    {ok, _} = test_grain:node(GrainRef),
+    meck:new(erleans_provider_ets, [passthrough]),
+    meck:expect(erleans_provider_ets, update, fun(_, _, _, _, _, _) -> {error, failed} end),
+    try
+        ok = erleans_grain:deactivate(GrainRef),
+        ?until_match([], erleans_pm:lookup(GrainRef), 5)
+    after
+        meck:unload(erleans_provider_ets)
+    end,
+    ?assertEqual({ok, 2}, test_grain:activated_counter(GrainRef)).
+
+%% Random interleavings of local calls and deactivations. Does not cover casts,
+%% which can be lost, or remote callers.
+calls_racing_deactivation(_Config) ->
+    GrainRef = erleans:get_grain(test_grain, <<"racing">>),
+    Self = self(),
+    Count = 5000,
+    lists:foreach(
+        fun(N) ->
+            N rem 20 == 0 andalso erleans_grain:deactivate(GrainRef),
+            spawn_link(fun() ->
+                Self ! {result, catch_exit(fun() -> test_grain:node(GrainRef) end)}
+            end)
+        end,
+        lists:seq(1, Count)
+    ),
+    Results = [receive {result, R} -> R after 10000 -> timeout end || _ <- lists:seq(1, Count)],
+    ?assertEqual([], [R || R <- Results, R =/= {ok, partisan:node()}]).
+
+catch_exit(Fun) ->
+    try
+        Fun()
+    catch
+        exit:Reason -> {exit, Reason}
+    end.
+
+%% The grain terminates after the caller has looked it up. Local grains only.
+call_retried_if_grain_is_gone(_Config) ->
+    GrainRef = erleans:get_grain(test_grain, <<"gone">>),
+    Dead = spawn(fun() -> ok end),
+    ?until_match(false, is_process_alive(Dead), 5),
+    DeadRef = partisan_remote_ref:from_term(Dead),
+
+    meck:new(erleans_pm, [passthrough]),
+    meck:expect(erleans_pm, whereis_name, 1, meck:seq([DeadRef, meck:passthrough()])),
+    try
+        ?assertEqual({ok, partisan:node()}, test_grain:node(GrainRef)),
+        ?assertEqual(2, meck:num_calls(erleans_pm, whereis_name, 1))
+    after
+        meck:unload(erleans_pm)
+    end.
+
+%% The request was delivered, so retrying could handle it twice
+call_not_retried_if_grain_crashes(_Config) ->
+    GrainRef = erleans:get_grain(test_grain, <<"crashes">>),
+    {ok, _} = test_grain:node(GrainRef),
+    meck:new(erleans_pm, [passthrough]),
+    try
+        ?assertExit(_, erleans_grain:call(GrainRef, unknown_request)),
+        ?assertEqual(1, meck:num_calls(erleans_pm, whereis_name, 1))
+    after
+        meck:unload(erleans_pm)
+    end.
 
 %% spawn a bunch of procs making calls to the same unactivated grain
 %% checks that the same local single activation is used for each request

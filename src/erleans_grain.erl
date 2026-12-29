@@ -58,6 +58,7 @@
 -define(DEFAULT_TIMEOUT, 5000).
 -define(NO_PROVIDER_ERROR, no_provider_configured).
 -define(GUARD, guard_pid).
+-define(MAX_MSG_ATTRIBUTE_CHARS, 1024).
 
 -type cb_state() :: {EphemeralState :: term(), PersistentState :: term()} | term().
 
@@ -101,7 +102,8 @@
 
 -callback deactivate(CbData :: cb_state()) ->
     {ok, CbData :: cb_state()}
-    | {save_state, CbData :: cb_state()}.
+    | {save_state, CbData :: cb_state()}
+    | {error, Reason :: term()}.
 
 -optional_callbacks([
     activate/2,
@@ -269,11 +271,16 @@ do_for_grain_ref(GrainRef, Fun) ->
                 Fun(noname, resolve_target(Pid))
         end
     catch
-        %% Retry only if the process deactivated
+        %% The process deactivated
         exit:{Reason, _} when
             Reason =:= {shutdown, deactivated};
             Reason =:= normal
         ->
+            do_for_ref(GrainRef, Fun);
+        %% The process was gone before the request was sent. This is certain only
+        %% for a local pid: for a remote one, Partisan also uses `noproc' when
+        %% the monitor server is down, and the grain may handle the request.
+        exit:{noproc, {partisan_gen_statem, call, [Target | _]}} when is_pid(Target) ->
             do_for_ref(GrainRef, Fun)
     end.
 
@@ -483,7 +490,7 @@ active(
 ) ->
     maybe_crash(CbData),
     ?start_span(span_name(Msg), #{parent => SpanCtx}),
-    ?set_attribute(<<"grain_msg">>, io_lib:format("~p", [Msg])),
+    set_msg_attribute(Msg),
     try
         handle_result(
             CbModule:handle_call(Msg, From, CbData), Data, upd_timer(ReqType, DeactivateAfter)
@@ -515,7 +522,7 @@ active(
 ) ->
     maybe_crash(CbData),
     ?start_span(span_name(Msg), #{parent => SpanCtx}),
-    ?set_attribute(<<"grain_msg">>, io_lib:format("~p", [Msg])),
+    set_msg_attribute(Msg),
     try
         handle_result(CbModule:handle_cast(Msg, CbData), Data, upd_timer(ReqType, DeactivateAfter))
     after
@@ -681,38 +688,37 @@ finalize_and_stop(#data{} = Data) ->
         etag = ETag
     } = Data,
 
-    %% Save to or delete from backing storage.
-    maybe_unregister(Ref),
-
     Value = erleans_utils:fun_or_default(
         CbModule, deactivate, 1, [CbData], {ok, CbData}
     ),
 
-    case Value of
-        {save_state, NewCbData = {_, PersistentState}} ->
-            %% We ignore the returned NewPersistentState
-            {NewETag, _} = update_state(
-                CbModule, Provider, Id, PersistentState, ETag
-            ),
-            {stop, {shutdown, deactivated}, Data#data{
-                cb_state = NewCbData,
-                etag = NewETag
-            }};
-        {save_state, NewCbData} ->
-            %% We ignore the returned NewPersistentState
-            {NewETag, _} = update_state(
-                CbModule, Provider, Id, NewCbData, ETag
-            ),
-            {stop, {shutdown, deactivated}, Data#data{
-                cb_state = NewCbData,
-                etag = NewETag
-            }};
-        {ok, NewCbData} ->
-            {stop, {shutdown, deactivated}, Data#data{cb_state = NewCbData}};
-        {error, Reason} ->
-            ?LOG_ERROR("Grain deactivation failed. ID: ~p, Reason: ~p", [Id, Reason]),
-            {stop, {shutdown, deactivated}, Data}
-    end.
+    NewData =
+        case Value of
+            {save_state, NewCbData = {_, PersistentState}} ->
+                %% We ignore the returned NewPersistentState
+                {NewETag, _} = update_state(
+                    CbModule, Provider, Id, PersistentState, ETag
+                ),
+                Data#data{cb_state = NewCbData, etag = NewETag};
+            {save_state, NewCbData} ->
+                %% We ignore the returned NewPersistentState
+                {NewETag, _} = update_state(
+                    CbModule, Provider, Id, NewCbData, ETag
+                ),
+                Data#data{cb_state = NewCbData, etag = NewETag};
+            {ok, NewCbData} ->
+                Data#data{cb_state = NewCbData};
+            {error, Reason} ->
+                ?LOG_ERROR("Grain deactivation failed. ID: ~p, Reason: ~p", [Id, Reason]),
+                Data
+        end,
+
+    %% This must follow the save. Otherwise, a new activation can load the state
+    %% before it is saved. If the save fails we exit while still registered, and
+    %% the registry removes us when it receives the 'DOWN' signal.
+    maybe_unregister(Ref),
+
+    {stop, {shutdown, deactivated}, NewData}.
 
 handle_result({ok, NewCbData}, Data = #data{ref = _GrainRef}, Actions) ->
     {keep_state, Data#data{cb_state = NewCbData}, Actions};
@@ -800,6 +806,17 @@ span_name(Msg) when is_tuple(Msg) ->
     element(1, Msg);
 span_name(Msg) ->
     Msg.
+
+%% Formatting can need many times the memory of the message itself, so we only do
+%% it when the span is being recorded, and we limit its size.
+set_msg_attribute(Msg) ->
+    case ?is_recording() of
+        true ->
+            Text = io_lib:format("~0tp", [Msg], [{chars_limit, ?MAX_MSG_ATTRIBUTE_CHARS}]),
+            ?set_attribute(<<"grain_msg">>, unicode:characters_to_binary(Text));
+        false ->
+            false
+    end.
 
 %% if state is {error, _} we crash the grain
 maybe_crash({error, Reason}) ->

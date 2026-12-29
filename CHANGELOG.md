@@ -3,6 +3,18 @@
 ---
 ## X.Y.Z (2025-08-12)
 ### CHANGES
+- Register `erleans_registry_partition` as a Partisan broadcast handler on startup.
+  Since Partisan 6, registrations did not reach other nodes unless the
+  application listed it in `broadcast_mods`.
+- Set `crdt_gc_interval` to 30000 ms by default. It was unset, so the registry
+  kept every page it replaced. Use `undefined` to disable it.
+- Format messages for trace spans only when the span is being recorded, and
+  limit the text to about 1024 characters.
+- Save the state of a grain before unregistering it on deactivation. A new
+  activation could load the previous state, and then fail with
+  `saved_etag_changed`. Casts sent to a grain while it saves are lost.
+- Retry calls to a local grain that terminated before the request was sent.
+- Allow `{error, Reason}` in the `deactivate/1` callback specification.
 - Implement partitioned grain registry for horizontal scaling
 
   Refactor erleans_pm from single-server architecture to partitioned

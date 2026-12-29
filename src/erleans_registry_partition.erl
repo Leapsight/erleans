@@ -613,13 +613,7 @@ handle_continue(monitor_existing, #state{partition_id = PartitionId} = State0) -
     end,
     State1 = lists:foldl(Fun, State0, ets:tab2list(MonitorTab)),
 
-    State = case ?CRDT_GC_INTERVAL of
-        undefined ->
-            State1;
-        Interval ->
-            TRef = erlang:send_after(Interval, self(), {crdt_gc, erlang:monotonic_time()}),
-            State1#state{crdt_gc_tref = TRef}
-    end,
+    State = schedule_gc(State1),
 
     %% We should now have all existing local grains re-registered on this
     %% server and broadcast messages sent to cluster peers.
@@ -741,10 +735,6 @@ handle_call({crdt_merge, Gossip}, _From, State) ->
     Reply = Root =/= Root0,
     {reply, Reply, State#state{crdt = CRDT}};
 
-% handle_call({crdt_trigger, Peer, _Opts}, _From, State) ->
-%     Reply = bondy_mst_crdt:trigger(State#state.crdt, Peer),
-%     {reply, Reply, State};
-
 handle_call(info, _From, #state{partition_id = PartitionId, crdt = CRDT} = State) ->
     MonitorTab = ?MONITOR_TAB(PartitionId),
     Reply = #{
@@ -817,35 +807,8 @@ handle_cast({force_unregister_name, GrainKey, ProcRef}, State0) ->
     end;
 
 handle_cast({crdt_trigger, Peer, _Opts}, State) ->
-    Crdt = State#state.crdt,
-    PartitionId = State#state.partition_id,
-
-    %% Spawn off-heap to avoid blocking the registry partition
-    spawn(fun() ->
-        try
-            ?LOG_DEBUG(#{
-                message => "Starting async sync",
-                partition => PartitionId,
-                peer => Peer
-            }),
-            bondy_mst_crdt:trigger(Crdt, Peer),
-            ?LOG_DEBUG(#{
-                message => "Finished async sync",
-                partition => PartitionId,
-                peer => Peer
-            })
-        catch
-            Class:Reason:Stack ->
-                ?LOG_ERROR(#{
-                    message => "Async sync failed",
-                    partition => PartitionId,
-                    peer => Peer,
-                    class => Class,
-                    reason => Reason,
-                    stack => Stack
-                })
-        end
-    end),
+    %% This only sends our root to the peer
+    _ = bondy_mst_crdt:trigger(State#state.crdt, Peer),
     {noreply, State};
 
 handle_cast(_Request, State) ->
@@ -912,8 +875,17 @@ terminate(_Reason, #state{partition_id = PartitionId} = State) ->
 do_gc(State, Epoch) ->
     %% Meta = #{name => T#?MODULE.name, freed_count => Num, freed_bytes => Bytes},
     CRDT = bondy_mst_crdt:gc(State#state.crdt, Epoch),
-    TRef = erlang:send_after(?CRDT_GC_INTERVAL, self(), {crdt_gc, erlang:monotonic_time()}),
-    State#state{crdt = CRDT, crdt_gc_tref = TRef}.
+    schedule_gc(State#state{crdt = CRDT}).
+
+%% @private
+schedule_gc(State) ->
+    case ?CRDT_GC_INTERVAL of
+        undefined ->
+            State#state{crdt_gc_tref = undefined};
+        Interval ->
+            TRef = erlang:send_after(Interval, self(), {crdt_gc, erlang:monotonic_time()}),
+            State#state{crdt_gc_tref = TRef}
+    end.
 
 
 do_lookup(#state{partition_id = PartitionId, crdt = CRDT}, #{id := _} = GrainRef) ->

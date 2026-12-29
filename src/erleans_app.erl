@@ -29,6 +29,10 @@
 start(_StartType, _StartArgs) ->
     ok = setup_partisan(),
     _ = application:ensure_all_started(partisan, permanent),
+    %% Partisan drops broadcasts for handlers without a group. Setting
+    %% `broadcast_mods' is not enough, as Partisan may already be running.
+    %% This is idempotent.
+    {ok, _} = partisan_broadcast:start_group(erleans_registry_partition),
     _ = application:ensure_all_started(bondy_mst, permanent),
 
     Config = application:get_all_env(erleans),
